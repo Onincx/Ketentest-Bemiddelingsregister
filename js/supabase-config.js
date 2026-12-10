@@ -425,6 +425,7 @@ async function ensureActiveKetentest() {
     setActiveKetentestId(active.id);
   }
 
+  ontwerpSynchroniseer(active);
   return { active, all };
 }
 
@@ -994,3 +995,94 @@ async function laadHistorieIn(soort, id, containerId) {
   }
   el.innerHTML = renderHistorieHtml(rijen, { metActiviteit: soort === 'scenario' });
 }
+
+// ============================================================
+// NIEUW ONTWERP (huisstijl) — per ketentest in/uit te schakelen
+// Staat de schakelaar (ketentests.nieuw_ontwerp) uit, dan verandert er
+// niets. Voorbeeld voor beheerders: voeg ?ontwerp=nieuw toe aan een
+// URL (alleen in deze browsersessie); ?ontwerp=oud zet het weer uit.
+// ============================================================
+function _ndSleutel(id) { return 'nd_flag_' + id; }
+function ontwerpVoorbeeldActief() {
+  try {
+    const p = new URLSearchParams(location.search).get('ontwerp');
+    if (p === 'nieuw') sessionStorage.setItem('nd_preview', '1');
+    else if (p === 'oud') sessionStorage.removeItem('nd_preview');
+    return sessionStorage.getItem('nd_preview') === '1';
+  } catch (e) { return false; }
+}
+function ontwerpGecachedAan() {
+  try { const id = getActiveKetentestId(); return !!id && localStorage.getItem(_ndSleutel(id)) === '1'; }
+  catch (e) { return false; }
+}
+function _ndPasToe() {
+  const body = document.body;
+  if (!body || body.classList.contains('nd')) return;
+  body.classList.add('nd');
+  if (!document.getElementById('nd-css')) {
+    const l = document.createElement('link');
+    l.id = 'nd-css'; l.rel = 'stylesheet'; l.href = 'css/nieuw-ontwerp.css?v=1';
+    document.head.appendChild(l);
+    const f = document.createElement('link');
+    f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap';
+    document.head.appendChild(f);
+  }
+  const nav = document.querySelector('.topnav');
+  // De flow-pagina heeft een vaste bovenbalk met eigen layout: daar alleen kleuren.
+  if (!nav || getComputedStyle(nav).position === 'fixed' || document.getElementById('ndSide')) return;
+
+  const side = document.createElement('aside');
+  side.className = 'nd-side'; side.id = 'ndSide';
+  const titel = document.createElement('div');
+  titel.className = 'nd-side-title'; titel.textContent = 'Navigatie';
+  side.appendChild(titel);
+  [...nav.children].filter(el => el.matches('a, .nav-dropdown')).forEach(el => side.appendChild(el));
+
+  const burger = document.createElement('button');
+  burger.type = 'button'; burger.className = 'nd-burger'; burger.setAttribute('aria-label', 'Menu');
+  burger.innerHTML = '<span></span>';
+  nav.insertBefore(burger, nav.firstChild);
+
+  const shell = document.createElement('div'); shell.className = 'nd-shell';
+  const content = document.createElement('div'); content.className = 'nd-content';
+  let n = nav.nextSibling;
+  while (n) {
+    const next = n.nextSibling;
+    if (n.nodeType === 1 && n.tagName === 'FOOTER') break;
+    content.appendChild(n);
+    n = next;
+  }
+  const scrim = document.createElement('div'); scrim.className = 'nd-scrim';
+  shell.append(side, content);
+  nav.after(shell);
+  body.appendChild(scrim);
+
+  // Voorbeeld/handmatige footer voor pagina's zonder eigen footer is niet nodig; bestaande footer wordt alleen herkleurd.
+  const klein = () => window.matchMedia('(max-width: 900px)').matches;
+  if (!klein()) { try { if (localStorage.getItem('nd_collapsed') === '1') body.classList.add('nd-collapsed'); } catch (e) {} }
+  burger.addEventListener('click', () => {
+    if (klein()) body.classList.toggle('nd-open');
+    else { const c = body.classList.toggle('nd-collapsed'); try { localStorage.setItem('nd_collapsed', c ? '1' : '0'); } catch (e) {} }
+  });
+  scrim.addEventListener('click', () => body.classList.remove('nd-open'));
+}
+function ontwerpToepassen() {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _ndPasToe, { once: true });
+  else _ndPasToe();
+}
+// Wordt aangeroepen zodra de actieve ketentest bekend is.
+function ontwerpSynchroniseer(ketentest) {
+  try {
+    const vlag = !!(ketentest && ketentest.nieuw_ontwerp);
+    if (ketentest && ketentest.id) localStorage.setItem(_ndSleutel(ketentest.id), vlag ? '1' : '0');
+    const wil = vlag || ontwerpVoorbeeldActief();
+    const heeft = document.body && document.body.classList.contains('nd');
+    if (wil && !heeft) ontwerpToepassen();
+    else if (!wil && heeft && !sessionStorage.getItem('nd_herlaad')) {
+      // Stond nog aan vanuit de cache maar is inmiddels uitgezet: eenmalig herladen.
+      sessionStorage.setItem('nd_herlaad', '1'); location.reload();
+    } else if (!wil) sessionStorage.removeItem('nd_herlaad');
+  } catch (e) {}
+}
+// Meteen toepassen op basis van de onthouden stand, om flitsen te voorkomen.
+try { if (ontwerpGecachedAan() || ontwerpVoorbeeldActief()) ontwerpToepassen(); } catch (e) {}
