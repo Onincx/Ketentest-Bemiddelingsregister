@@ -1,0 +1,53 @@
+/* Nieuw ontwerp (huisstijl Zorginstituut / istandaarden.github.io).
+   Wordt alleen geladen als de ketentest "nieuw ontwerp" aan heeft. */
+body.nd{
+  --brand:#026e06; --brand-mid:#026e06; --brand-light:#e6f1e6;
+  --surface:#f4f6f4; --border:#dfe5df; --radius:8px; --text:#1b1f1b; --text-muted:#5b645b;
+  font-family:Roboto,'Inter',-apple-system,'Segoe UI',sans-serif; font-size:14.5px; background:#f4f6f4;
+}
+body.nd a{color:#026e06}
+body.nd .btn-primary{background:#026e06;border-color:#026e06;color:#fff}
+body.nd .btn-primary:hover:not(:disabled){background:#265a36;border-color:#265a36}
+body.nd h1{font-weight:300;color:#444}
+body.nd .page-header h1{font-size:26px}
+body.nd .card,body.nd .stat-card{border-radius:8px;border-color:#dfe5df}
+body.nd th{background:#f4f6f4}
+
+/* Menubalk: driekleurige groene balk uit de site */
+body.nd .topnav{background:#026e06 url(banner.avif) center bottom/cover no-repeat !important;height:44px;padding:0 14px;gap:10px;z-index:200}
+body.nd .topnav .nd-burger{width:36px;height:36px;border:0;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none;border-radius:4px}
+body.nd .topnav .nd-burger:hover{background:rgba(255,255,255,.15)}
+body.nd .topnav .nd-burger span{display:block;width:20px;height:14px;border-top:2px solid #fff;border-bottom:2px solid #fff;position:relative}
+body.nd .topnav .nd-burger span:after{content:"";position:absolute;left:0;right:0;top:4px;border-top:2px solid #fff}
+body.nd .topnav-right .btn{color:#fff !important}
+body.nd .topnav #ketentestLabel{background:rgba(0,0,0,.26) !important;border-radius:2px !important;font-weight:500 !important}
+
+/* Navigatie links (zoals het uitklapmenu van de site) */
+body.nd .nd-shell{display:flex;flex:1 0 auto;align-items:flex-start;min-width:0}
+body.nd .nd-content{flex:1;min-width:0;display:flex;flex-direction:column;min-height:calc(100vh - 44px)}
+body.nd .nd-side{width:230px;flex:none;background:#fff;border-right:1px solid #dfe5df;position:sticky;top:44px;height:calc(100vh - 44px);overflow-y:auto;padding-bottom:16px;transition:margin-left .2s}
+body.nd .nd-side-title{background:#eee;color:#555;font-weight:700;font-size:13px;padding:12px 16px}
+body.nd .nd-side>a,body.nd .nd-side .nav-dropdown>a{display:flex !important;align-items:center;gap:9px;height:auto !important;padding:10px 16px !important;color:#026e06 !important;font-size:14px;font-weight:500;border-left:3px solid transparent;transition:none}
+body.nd .nd-side>a:hover,body.nd .nd-side .nav-dropdown>a:hover{background:#eef5ee;text-decoration:none}
+body.nd .nd-side a.active{background:#eaf4ea;font-weight:700;border-left-color:#f5a624}
+body.nd .nd-side .nav-dropdown{height:auto;position:static}
+body.nd .nd-side .nav-dropdown>a{font-weight:700;color:#265a36 !important;text-transform:none}
+body.nd .nd-side .nav-dropdown-caret{display:none}
+body.nd .nd-side .nav-dropdown-menu{display:block !important;position:static;border:0;box-shadow:none;border-radius:0;min-width:0;padding:0 0 6px;background:transparent}
+body.nd .nd-side .nav-dropdown-menu a{display:flex !important;align-items:center;gap:8px;height:auto !important;font-weight:400;color:#026e06 !important;padding:7px 16px 7px 34px !important;border-radius:0;font-size:13.5px !important;border-left:3px solid transparent}
+body.nd .nd-side .nav-dropdown-menu a:hover{background:#eef5ee !important;color:#026e06 !important}
+body.nd .nd-side .nav-dropdown-menu a.active{background:#eaf4ea !important;border-left-color:#f5a624}
+body.nd .nd-side svg{opacity:.85}
+body.nd.nd-collapsed .nd-side{margin-left:-230px}
+body.nd .nd-scrim{display:none}
+
+/* Footer */
+body.nd footer{background:#275937 !important;margin-top:0 !important;padding:16px 24px !important}
+body.nd footer p{line-height:1.6 !important}
+
+@media (max-width:900px){
+  body.nd .nd-side{position:fixed;left:0;top:0;bottom:0;height:auto;z-index:300;margin-left:-240px;box-shadow:4px 0 14px rgba(0,0,0,.25)}
+  body.nd.nd-collapsed .nd-side{margin-left:-240px}
+  body.nd.nd-open .nd-side{margin-left:0}
+  body.nd.nd-open .nd-scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:250}
+}
