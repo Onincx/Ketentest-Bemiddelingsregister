@@ -879,6 +879,10 @@
           <input type="datetime-local" id="ketentestStartOp">
           <p style="font-size:11px; color:var(--text-muted); margin-top:6px;">Zolang dit moment nog niet is bereikt, kunnen gewone gebruikers nog geen activiteiten op OK/NOK zetten. Leeg laten = geen beperking.</p>
         </div>
+        <div class="form-group">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" id="ketentestNieuwOntwerp" style="width:auto;"> Nieuw ontwerp (huisstijl) tonen aan gebruikers</label>
+          <p style="font-size:11px; color:var(--text-muted); margin-top:6px;">Uit = gebruikers zien de huidige vormgeving. Aan = alle gebruikers van deze ketentest zien het nieuwe ontwerp. Zelf eerst bekijken? Open een pagina met <code>?ontwerp=nieuw</code> achter de URL (geldt alleen in jouw browsersessie; <code>?ontwerp=oud</code> zet het weer uit).</p>
+        </div>
         <div id="alertKetentest" class="alert" style="display:none;"></div>
 
         <div id="ketentestBeheerSectie" style="display:none; margin-top:22px; padding-top:18px; border-top:1px solid var(--border);">
@@ -1422,7 +1426,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
-  <script src="js/supabase-config.js?v=48"></script>
+  <script src="js/supabase-config.js?v=49"></script>
   <script>
     function esc(s) { return (s == null ? '' : String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
 
@@ -3755,7 +3759,7 @@
       if (magMuteren && b.status === 'nieuw') statusActies.push({ label: 'In behandeling nemen', onclick: `nemInBehandeling('${b.id}')` });
       if (magMuteren && b.status === 'in_behandeling') statusActies.push({ label: 'Markeren als opgelost', onclick: `openNokOpgelostModal('${b.id}')` });
       if (magMuteren && (b.status === 'nieuw' || b.status === 'in_behandeling')) statusActies.push({ label: 'Melding laten vervallen', danger: true, onclick: `openNokVervallenModal('${b.id}')` });
-      if (magMuteren && !act && b.status === 'opgelost_wacht_hertest') {
+      if (magMuteren && (!act || window.isPageAdmin) && b.status === 'opgelost_wacht_hertest') {
         statusActies.push({ label: 'Hertest OK', onclick: `zetHandmatigeNokStatus('${b.id}','hertest_ok')` });
         statusActies.push({ label: 'Nog niet opgelost', onclick: `zetHandmatigeNokStatus('${b.id}','in_behandeling')` });
       }
@@ -4183,13 +4187,17 @@
       if (!b) return;
       if (!canMutateNok(b)) return;
 
-      const { error } = await sb.from('bevindingen').update({ status: nieuweStatus }).eq('id', bevindingId);
+      const heeftActiviteit = !!b.activity_id;
+      const update = { status: nieuweStatus, resolved_at: nieuweStatus === 'hertest_ok' ? (b.resolved_at || new Date().toISOString()) : null };
+      const { data: bijgewerkt, error } = await sb.from('bevindingen').update(update).eq('id', bevindingId).select('id');
       if (error) { alert('Fout bij opslaan: ' + error.message); return; }
+      if (!bijgewerkt || !bijgewerkt.length) { alert('De status is niet gewijzigd: je hebt hiervoor geen rechten op deze bevinding.'); return; }
       b.status = nieuweStatus;
+      b.resolved_at = update.resolved_at;
 
       await sb.from('bevinding_toelichtingen').insert({
         bevinding_id: bevindingId,
-        tekst: `Status handmatig gezet op '${NOK_HANDMATIGE_STATUS_LABELS[nieuweStatus]}' (losse bevinding, geen activiteit om te hertesten).`,
+        tekst: `Status handmatig gezet op '${NOK_HANDMATIGE_STATUS_LABELS[nieuweStatus]}' ${heeftActiviteit ? '(door de beheerder, los van het resultaat van de activiteit in het scenario).' : '(losse bevinding, geen activiteit om te hertesten).'}`,
         organisation_id: currentProfile?.organisation_id || null, created_by: currentUser?.id || null,
       });
 
@@ -4348,6 +4356,7 @@
                 ? '<span class="badge" style="background:#374151; color:#fff; font-size:11px;">🔒 Afgesloten</span>'
                 : (isActive ? '<span class="badge" style="background:#39870c; color:#fff; font-size:11px;">✓ Geselecteerd</span>' : '<span class="badge" style="background:#dcfce7; color:#166534; font-size:11px;">Actief</span>')}
               <span class="badge" style="background:${k.model === 'estafettemodel' ? '#ede9fe' : '#dbeafe'}; color:${k.model === 'estafettemodel' ? '#5b21b6' : '#1e40af'}; font-size:11px;">${k.model === 'estafettemodel' ? 'Estafettemodel' : 'Netwerkmodel'}</span>
+              ${k.nieuw_ontwerp ? '<span class="badge" style="background:#e6f1e6; color:#026e06; font-size:11px;" title="Gebruikers zien het nieuwe ontwerp">🎨 Nieuw ontwerp</span>' : ''}
               ${startInFuture ? `<span class="badge" style="background:#fef3c7; color:#92400e; font-size:11px;" title="Gebruikers kunnen nog geen resultaten invullen">⏳ Start: ${new Date(k.start_op).toLocaleString('nl-NL')}</span>` : ''}
             </div>
           </td>
@@ -4509,6 +4518,7 @@
       document.getElementById('ketentestNaam').value = '';
       document.getElementById('ketentestModel').value = 'netwerkmodel';
       document.getElementById('ketentestStartOp').value = '';
+      document.getElementById('ketentestNieuwOntwerp').checked = false;
       document.getElementById('modalKetentestTitle').textContent = 'Ketentest toevoegen';
       document.getElementById('alertKetentest').style.display = 'none';
       document.getElementById('ketentestBeheerSectie').style.display = 'none';
@@ -4526,6 +4536,7 @@
       document.getElementById('ketentestNaam').value = k.naam;
       document.getElementById('ketentestModel').value = k.model || 'netwerkmodel';
       document.getElementById('ketentestStartOp').value = k.start_op ? toDatetimeLocalValue(k.start_op) : '';
+      document.getElementById('ketentestNieuwOntwerp').checked = !!k.nieuw_ontwerp;
       document.getElementById('modalKetentestTitle').textContent = 'Ketentest wijzigen';
       document.getElementById('alertKetentest').style.display = 'none';
 
@@ -4701,12 +4712,23 @@
       const start_op = startOpRaw ? new Date(startOpRaw).toISOString() : null;
       if (!naam) { showAlert('Vul een naam in.', 'error', 'alertKetentest'); return; }
 
+      // De kolom nieuw_ontwerp bestaat pas na het draaien van
+      // sql/ketentest-nieuw-ontwerp-setup.sql; zonder die kolom slaan we hem niet mee op.
+      const nieuwOntwerp = document.getElementById('ketentestNieuwOntwerp').checked;
+      const heeftOntwerpKolom = ketentests.some(k => 'nieuw_ontwerp' in k);
+      if (!heeftOntwerpKolom && nieuwOntwerp) {
+        showAlert('Voer eerst het SQL-script ketentest-nieuw-ontwerp-setup.sql uit in Supabase; daarna kun je het nieuwe ontwerp aanzetten.', 'error', 'alertKetentest');
+        return;
+      }
+      const velden = { naam, model, start_op };
+      if (heeftOntwerpKolom) velden.nieuw_ontwerp = nieuwOntwerp;
+
       let dbError, newKetentestId = null;
       if (id) {
-        const res = await sb.from('ketentests').update({ naam, model, start_op }).eq('id', id);
+        const res = await sb.from('ketentests').update(velden).eq('id', id);
         dbError = res.error;
       } else {
-        const res = await sb.from('ketentests').insert({ naam, model, start_op }).select().single();
+        const res = await sb.from('ketentests').insert(velden).select().single();
         dbError = res.error;
         newKetentestId = res.data?.id || null;
       }

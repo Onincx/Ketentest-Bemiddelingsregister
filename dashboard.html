@@ -266,7 +266,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="js/supabase-config.js?v=48"></script>
+  <script src="js/supabase-config.js?v=49"></script>
   <script>
     let currentUser = null, currentProfile = null, effectiefOrgId = null;
     let scenarios = [], activities = [], results = [], users = [], orgs = [], latestBevindingByActivity = {}, allBevindingen = [], gonogoData = [];
@@ -596,6 +596,16 @@
       return 'verdeeld';
     }
 
+    // Scenario's van flows die door alle betrokken organisaties zijn
+    // afgewezen ('nee'): die doen niet mee, dus ook niet in de tellingen.
+    function getRejectedScenarioIds() {
+      const ids = new Set();
+      flows.forEach(f => {
+        if (getFlowStatus(f.id) === 'nee') flowNodes.filter(n => n.flow_id === f.id).forEach(n => ids.add(n.scenario_id));
+      });
+      return ids;
+    }
+
     // Berekent alle kerncijfers zoals bovenaan het dashboard getoond worden.
     // Herbruikt door zowel renderDashboard() als de PDF-export, zodat de
     // cijfers altijd exact overeenkomen.
@@ -900,14 +910,18 @@
       const el = document.getElementById('orgProgress');
       if (!orgs.length) { el.innerHTML = '<p class="empty-dash">Geen organisaties gevonden.</p>'; return; }
 
+      const afgewezenScenarioIds = getRejectedScenarioIds();
       const rows = orgs.map(org => {
         // Voortgang per organisatie telt elke activiteit waar de organisatie
         // bij betrokken is, ongeacht of dat als verantwoordelijke of als
         // acceptant is (een activiteit heeft per organisatie maar één rol,
         // dus dit overlapt nooit). De status van een activiteit verandert
         // altijd via de acceptant die OK/NOK zet.
+        // Activiteiten van afgewezen flows tellen niet mee — net zoals in de
+        // totale voortgang bovenaan het dashboard.
         const orgActs = activities.filter(a =>
-          a.organisation_id === org.id || a.acceptant_org?.id === org.id
+          !afgewezenScenarioIds.has(a.scenario_id) &&
+          (a.organisation_id === org.id || a.acceptant_org?.id === org.id)
         );
         const total = orgActs.length;
         if (total === 0) return null;

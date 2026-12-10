@@ -253,7 +253,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="js/supabase-config.js?v=48"></script>
+  <script src="js/supabase-config.js?v=49"></script>
   <script>
     function esc(s) { return (s == null ? '' : String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
 
@@ -2064,9 +2064,11 @@
         const bevinding = latestBevindingByActivity[activityId];
         if (bevinding) {
           const resolved_at = new Date().toISOString();
-          await sb.from('bevindingen').update({ status: 'hertest_ok', resolved_at }).eq('id', bevinding.id);
-          bevinding.status = 'hertest_ok';
-          bevinding.resolved_at = resolved_at;
+          const { error: bvErr } = await sb.from('bevindingen').update({ status: 'hertest_ok', resolved_at }).eq('id', bevinding.id);
+          // Mislukt dit (bijv. geen rechten), dan zorgt de database-trigger
+          // (bevinding-hertest-ok-automatisch.sql) er alsnog voor.
+          if (bvErr) console.warn('Bevinding bijwerken mislukt:', bvErr.message);
+          else { bevinding.status = 'hertest_ok'; bevinding.resolved_at = resolved_at; }
         }
         await setResult(activityId, scenarioId, 'ok');
       });
