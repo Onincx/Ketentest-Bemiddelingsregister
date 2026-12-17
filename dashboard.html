@@ -42,6 +42,32 @@
     .big-stat-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
     @media (max-width: 700px) { .dash-grid { grid-template-columns: 1fr; } }
   </style>
+  <style>
+    /* Voortgang in tijd (heatmap per organisatie) */
+    .tijd-kaart{background:#fff;border:1px solid var(--border,#e5e7eb);border-radius:var(--radius,10px);padding:16px 18px;margin-bottom:24px}
+    .tijd-kop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+    .tijd-kop h3{font-size:16px;margin:0 0 2px}
+    .tijd-sub{font-size:12px;color:#6b7280;margin:0}
+    .tijd-knoppen{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+    .tijd-groep{display:inline-flex;border:1px solid #d1d5db;border-radius:6px;overflow:hidden}
+    .tijd-groep button{border:0;background:#fff;padding:5px 12px;font-size:12.5px;cursor:pointer;font-family:inherit;color:#374151}
+    .tijd-groep button+button{border-left:1px solid #d1d5db}
+    .tijd-groep button.actief{background:#026e06;color:#fff}
+    .tijd-scroll{overflow-x:auto;margin-top:10px}
+    .tijd-tab{border-collapse:separate;border-spacing:2px;font-size:11.5px}
+    .tijd-tab th{font-weight:500;color:#6b7280;font-size:10.5px;padding:2px 0;text-align:center;white-space:nowrap}
+    .tijd-tab th.maand{text-align:left;color:#374151;font-weight:700;padding-left:2px}
+    .tijd-tab td.org{white-space:nowrap;padding:2px 10px 2px 0;font-weight:500;font-size:12.5px;position:sticky;left:0;background:#fff;z-index:1}
+    .tijd-tab td.c{min-width:24px;height:26px;text-align:center;border-radius:3px;font-size:10.5px;font-weight:700}
+    .tijd-tab td.extra{white-space:nowrap;padding:2px 8px;font-size:12px}
+    .tijd-leeg{background:#f0f2f0}
+    .tijd-nu{outline:2px solid #f5a624;outline-offset:-2px}
+    .tijd-stil{color:#c0392b;font-weight:700}
+    .tijd-ok{color:#1b7f2a;font-weight:700}
+    .tijd-leg{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#6b7280;margin-top:10px;flex-wrap:wrap}
+    .tijd-leg i{display:inline-block;width:18px;height:12px;border-radius:2px}
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
 </head>
 <body>
   <!-- ZIN Header -->
@@ -179,6 +205,8 @@
 
     <!-- SUBTAB: Ketentest -->
     <div id="dashsub-ketentest">
+      <div id="ndDash"></div>
+      <div id="tijdKaart"></div>
       <!-- Formele afsluiting: Go/No-go -->
       <div id="gonogoSectie" style="margin-bottom:24px;"></div>
 
@@ -266,7 +294,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="js/supabase-config.js?v=49"></script>
+  <script src="js/supabase-config.js?v=53"></script>
   <script>
     let currentUser = null, currentProfile = null, effectiefOrgId = null;
     let scenarios = [], activities = [], results = [], users = [], orgs = [], latestBevindingByActivity = {}, allBevindingen = [], gonogoData = [];
@@ -704,6 +732,8 @@
       document.getElementById('ds-pct').textContent = pct + '%';
       document.getElementById('ds-bar').style.width = pct + '%';
 
+      veilig('Nieuw ontwerp: overzicht', renderNdDashboard);
+      veilig('Voortgang in tijd', renderTijdHeatmap);
       veilig('Voortgang per organisatie', renderOrgProgress);
       veilig('Keten-bottleneck', renderKetenBottleneck);
       veilig('Voortgang per flow', renderFlowProgress);
@@ -717,6 +747,272 @@
       document.getElementById('lastUpdated').textContent =
         'Laatst bijgewerkt: ' + new Date().toLocaleString('nl-NL');
     }
+
+
+
+    // ============================================================
+    // VOORTGANG IN TIJD: heatmap per organisatie (wie deed wanneer iets)
+    // Telt per organisatie (verantwoordelijke) hoeveel activiteiten er per
+    // dag/week zijn afgerond (resultaat OK of NOK), of hoeveel scenario's
+    // volledig OK zijn gekomen. Datum = laatste wijziging van het resultaat.
+    // ============================================================
+    let tijdMetric = 'act';   // 'act' | 'scen'
+    let tijdGran = 'week';    // 'week' | 'dag'
+    let tijdLaatste = null;   // laatst berekende data (voor downloads)
+    const MAANDEN = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+    function tDag(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+    function tWeek(d) { const x = tDag(d); const dag = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dag); return x; }
+    function tIsoWeek(d) { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const dn = x.getUTCDay() || 7; x.setUTCDate(x.getUTCDate() + 4 - dn); const j = new Date(Date.UTC(x.getUTCFullYear(), 0, 1)); return Math.ceil(((x - j) / 86400000 + 1) / 7); }
+    function tFmt(d) { return `${d.getDate()} ${MAANDEN[d.getMonth()]} ${d.getFullYear()}`; }
+    function tKey(d) { return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+
+    function berekenTijdData() {
+      const afgewezen = getRejectedScenarioIds();
+      const actById = new Map(activities.map(a => [a.id, a]));
+      const eind = {}; // activity_id -> { res, date }
+      results.forEach(r => {
+        if (!['ok', 'nok'].includes(r.result)) return;
+        const a = actById.get(r.activity_id);
+        if (!a || afgewezen.has(a.scenario_id)) return;
+        const t = new Date(r.updated_at || r.created_at);
+        if (isNaN(t)) return;
+        eind[r.activity_id] = { res: r.result, date: t };
+      });
+      const orgIds = new Set();
+      activities.forEach(a => { if (!afgewezen.has(a.scenario_id) && a.organisation_id) orgIds.add(a.organisation_id); });
+      const rijen = orgs.filter(o => orgIds.has(o.id)).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+
+      const actItems = []; // { org, a, res, date }
+      Object.entries(eind).forEach(([id, e]) => { const a = actById.get(id); if (a.organisation_id) actItems.push({ org: a.organisation_id, a, res: e.res, date: e.date }); });
+
+      // Scenario's die volledig OK zijn: datum = laatste activiteit; telt voor elke betrokken organisatie (verantwoordelijke).
+      const perScen = {}; activities.forEach(a => { if (!afgewezen.has(a.scenario_id)) (perScen[a.scenario_id] = perScen[a.scenario_id] || []).push(a); });
+      const scenItems = []; // { org, s, date }
+      scenarios.forEach(s => {
+        const l = perScen[s.id] || [];
+        if (!l.length || !l.every(a => eind[a.id] && eind[a.id].res === 'ok')) return;
+        const date = new Date(Math.max(...l.map(a => eind[a.id].date.getTime())));
+        new Set(l.map(a => a.organisation_id).filter(Boolean)).forEach(org => scenItems.push({ org, s, date }));
+      });
+
+      const items = tijdMetric === 'act' ? actItems : scenItems;
+      const nu = new Date();
+      const alleDatums = actItems.map(i => i.date);
+      if (!alleDatums.length) return { rijen, kolommen: [], matrix: {}, items, actItems, scenItems, leeg: true };
+      const eerste = new Date(Math.min(...alleDatums.map(d => d.getTime())));
+      const stap = tijdGran === 'week' ? tWeek : tDag;
+      const kolommen = [];
+      for (let d = stap(eerste); d <= nu; ) {
+        kolommen.push(new Date(d));
+        d = new Date(d); d.setDate(d.getDate() + (tijdGran === 'week' ? 7 : 1));
+      }
+      const idx = new Map(kolommen.map((d, i) => [tKey(d), i]));
+      const matrix = {}; rijen.forEach(o => { matrix[o.id] = kolommen.map(() => 0); });
+      items.forEach(it => { const i = idx.get(tKey(stap(it.date))); if (i != null && matrix[it.org]) matrix[it.org][i]++; });
+      return { rijen, kolommen, matrix, items, actItems, scenItems, leeg: false, afgewezen, perScen };
+    }
+
+    function tijdOrgStats(data, orgId) {
+      const mijn = actListVoorOrg(orgId);
+      const klaar = data.actItems.filter(i => i.org === orgId);
+      const laatste = klaar.length ? new Date(Math.max(...klaar.map(i => i.date.getTime()))) : null;
+      const open = mijn.length - klaar.length;
+      const dagen = laatste ? Math.floor((Date.now() - laatste.getTime()) / 86400000) : null;
+      return { totaal: mijn.length, klaar: klaar.length, open, laatste, dagen };
+    }
+    function actListVoorOrg(orgId) {
+      const afgewezen = getRejectedScenarioIds();
+      return activities.filter(a => a.organisation_id === orgId && !afgewezen.has(a.scenario_id));
+    }
+
+    function tijdKleur(n, max) {
+      if (!n) return null;
+      const f = 0.18 + 0.82 * (n / Math.max(1, max));
+      return { bg: `rgba(2,110,6,${f.toFixed(2)})`, fg: f > 0.55 ? '#fff' : '#14461a' };
+    }
+
+    function renderTijdHeatmap() {
+      const host = document.getElementById('tijdKaart');
+      if (!host || !activeKetentest) return;
+      const data = berekenTijdData();
+      tijdLaatste = data;
+      const knop = (waarde, huidig, label, fn) => `<button class="${waarde === huidig ? 'actief' : ''}" onclick="${fn}('${waarde}')">${label}</button>`;
+      const kop = `<div class="tijd-kop"><div><h3>Voortgang in tijd per organisatie</h3>
+          <p class="tijd-sub">Wanneer is er iets afgerond, en door wie? Lege vakjes betekenen: niets afgerond in die periode.</p></div>
+        <div class="tijd-knoppen">
+          <span class="tijd-groep">${knop('act', tijdMetric, 'Activiteiten', 'setTijdMetric')}${knop('scen', tijdMetric, "Scenario's", 'setTijdMetric')}</span>
+          <span class="tijd-groep">${knop('week', tijdGran, 'Per week', 'setTijdGran')}${knop('dag', tijdGran, 'Per dag', 'setTijdGran')}</span>
+          <button class="btn btn-outline btn-sm" onclick="downloadTijdExcel()">⬇ Excel</button>
+          <button class="btn btn-outline btn-sm" onclick="downloadTijdPng()">⬇ Afbeelding (PNG)</button>
+        </div></div>`;
+      if (data.leeg || !data.rijen.length) {
+        host.innerHTML = `<div class="tijd-kaart">${kop}<p class="tijd-sub" style="margin-top:12px;">Er zijn nog geen afgeronde activiteiten om te tonen.</p></div>`;
+        return;
+      }
+      const max = Math.max(1, ...data.rijen.flatMap(o => data.matrix[o.id]));
+      // Maandkoppen: één cel per maand over de kolommen heen
+      let maandRij = '', vorige = '';
+      data.kolommen.forEach((d, i) => {
+        const m = `${MAANDEN[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
+        if (m !== vorige) { let span = 0; for (let j = i; j < data.kolommen.length && `${MAANDEN[data.kolommen[j].getMonth()]} ${String(data.kolommen[j].getFullYear()).slice(2)}` === m; j++) span++; maandRij += `<th class="maand" colspan="${span}">${m}</th>`; vorige = m; }
+      });
+      const huidigeKey = tKey(tijdGran === 'week' ? tWeek(new Date()) : tDag(new Date()));
+      const kopKolommen = data.kolommen.map(d => `<th class="${tKey(d) === huidigeKey ? 'tijd-nu' : ''}" title="${tijdGran === 'week' ? 'Week van ' : ''}${tFmt(d)}">${tijdGran === 'week' ? tIsoWeek(d) : d.getDate()}</th>`).join('');
+      const rijenHtml = data.rijen.map(o => {
+        const st = tijdOrgStats(data, o.id);
+        const cellen = data.matrix[o.id].map((n, i) => {
+          const k = tijdKleur(n, max);
+          const eindD = new Date(data.kolommen[i]); if (tijdGran === 'week') eindD.setDate(eindD.getDate() + 6);
+          const tip = `${ndEsc(o.name)} — ${tijdGran === 'week' ? tFmt(data.kolommen[i]) + ' t/m ' + tFmt(eindD) : tFmt(data.kolommen[i])}: ${n} ${tijdMetric === 'act' ? 'activiteit(en)' : "scenario's"} afgerond`;
+          return `<td class="c ${k ? '' : 'tijd-leeg'}" style="${k ? `background:${k.bg};color:${k.fg};` : ''}" title="${tip}">${n || ''}</td>`;
+        }).join('');
+        const stil = st.open > 0 && (st.dagen == null || st.dagen > 14);
+        const status = st.totaal === 0 ? '' : st.open === 0 ? '<span class="tijd-ok">alles afgerond</span>'
+          : st.laatste ? `<span class="${stil ? 'tijd-stil' : ''}">laatst ${tFmt(st.laatste)} (${st.dagen === 0 ? 'vandaag' : st.dagen + ' d geleden'})</span>` : '<span class="tijd-stil">nog niets afgerond</span>';
+        return `<tr><td class="org">${ndEsc(o.name)}</td>${cellen}<td class="extra">${st.klaar}/${st.totaal}</td><td class="extra">${status}</td></tr>`;
+      }).join('');
+      host.innerHTML = `<div class="tijd-kaart">${kop}
+        <div class="tijd-scroll"><table class="tijd-tab"><thead><tr><th></th>${maandRij}<th></th><th></th></tr><tr><th></th>${kopKolommen}<th>Afgerond</th><th>Laatste activiteit</th></tr></thead><tbody>${rijenHtml}</tbody></table></div>
+        <div class="tijd-leg"><span>Minder</span><i style="background:rgba(2,110,6,.25)"></i><i style="background:rgba(2,110,6,.55)"></i><i style="background:rgba(2,110,6,1)"></i><span>Meer (max ${max} per vakje)</span><i class="tijd-leeg" style="margin-left:10px"></i><span>niets afgerond</span><span style="margin-left:10px">Omlijnd = huidige ${tijdGran === 'week' ? 'week' : 'dag'}</span></div>
+        <p class="tijd-sub" style="margin-top:8px;">Activiteiten zijn toegerekend aan de verantwoordelijke organisatie; "afgerond" = resultaat OK of NOK. Bij scenario's telt een scenario mee zodra al zijn activiteiten OK zijn, voor elke betrokken verantwoordelijke organisatie. De datum is de laatste wijziging van het resultaat (een latere opmerking kan die datum verschuiven). Rood = organisatie heeft nog openstaande activiteiten en is al meer dan 14 dagen niet actief.</p>
+      </div>`;
+    }
+    function setTijdMetric(m) { tijdMetric = m; renderTijdHeatmap(); }
+    function setTijdGran(g) { tijdGran = g; renderTijdHeatmap(); }
+
+    function tijdBestandsnaam(ext) {
+      const kt = (activeKetentest?.naam || 'ketentest').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
+      return `voortgang-in-tijd-${kt}-${new Date().toISOString().slice(0, 10)}.${ext}`;
+    }
+    function downloadTijdExcel() {
+      if (typeof XLSX === 'undefined') { alert('De Excel-bibliotheek kon niet worden geladen. Controleer je internetverbinding en probeer het opnieuw.'); return; }
+      const oud = { m: tijdMetric, g: tijdGran };
+      const wb = XLSX.utils.book_new();
+      const maakBlad = (metric, gran, naam) => {
+        tijdMetric = metric; tijdGran = gran;
+        const d = berekenTijdData();
+        const kopRij = ['Organisatie', ...d.kolommen.map(k => gran === 'week' ? `wk ${tIsoWeek(k)} (${tFmt(k)})` : tFmt(k)), 'Totaal', 'Activiteiten afgerond', 'Activiteiten totaal', 'Laatste activiteit', 'Dagen geleden'];
+        const rijen = d.rijen.map(o => { const st = tijdOrgStats(d, o.id); const r = d.matrix[o.id]; return [o.name, ...r, r.reduce((a, b) => a + b, 0), st.klaar, st.totaal, st.laatste ? tFmt(st.laatste) : '', st.dagen ?? '']; });
+        const ws = XLSX.utils.aoa_to_sheet([kopRij, ...rijen]);
+        ws['!cols'] = [{ wch: 28 }, ...d.kolommen.map(() => ({ wch: 11 })), { wch: 9 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 12 }];
+        XLSX.utils.book_append_sheet(wb, ws, naam);
+      };
+      maakBlad('act', 'week', 'Activiteiten per week');
+      maakBlad('scen', 'week', "Scenario's per week");
+      maakBlad('act', 'dag', 'Activiteiten per dag');
+      tijdMetric = 'act'; tijdGran = 'week';
+      const d = berekenTijdData();
+      const naamOrg = id => orgs.find(o => o.id === id)?.name || '';
+      const scenById = Object.fromEntries(scenarios.map(s => [s.id, s]));
+      const det = d.actItems.sort((a, b) => a.date - b.date).map(i => [naamOrg(i.org), scenById[i.a.scenario_id]?.code || '', i.a.sort_order, i.a.description || '', (i.res || '').toUpperCase(), i.date.toLocaleString('nl-NL')]);
+      const wsD = XLSX.utils.aoa_to_sheet([['Organisatie', 'Scenario', 'Stap', 'Activiteit', 'Resultaat', 'Afgerond op'], ...det]);
+      wsD['!cols'] = [{ wch: 26 }, { wch: 12 }, { wch: 6 }, { wch: 60 }, { wch: 10 }, { wch: 20 }];
+      XLSX.utils.book_append_sheet(wb, wsD, 'Details');
+      tijdMetric = oud.m; tijdGran = oud.g;
+      XLSX.writeFile(wb, tijdBestandsnaam('xlsx'));
+      renderTijdHeatmap();
+    }
+    function downloadTijdPng() {
+      const d = tijdLaatste || berekenTijdData();
+      if (d.leeg || !d.rijen.length) { alert('Er is nog niets om te downloaden.'); return; }
+      const cel = tijdGran === 'week' ? 30 : 22, rijH = 28, labelW = 200, extraW = 260, top = 96, onder = 70;
+      const W = labelW + d.kolommen.length * cel + extraW + 40, H = top + d.rijen.length * rijH + onder;
+      const dpr = 2, cv = document.createElement('canvas'); cv.width = W * dpr; cv.height = H * dpr;
+      const c = cv.getContext('2d'); c.scale(dpr, dpr);
+      c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+      c.fillStyle = '#026e06'; c.fillRect(0, 0, W, 6);
+      c.fillStyle = '#1b1f1b'; c.font = '700 18px Roboto, Arial, sans-serif';
+      c.fillText(`Voortgang in tijd — ${activeKetentest.naam}`, 20, 34);
+      c.fillStyle = '#5b645b'; c.font = '12px Roboto, Arial, sans-serif';
+      c.fillText(`${tijdMetric === 'act' ? 'Afgeronde activiteiten' : "Volledig OK gekomen scenario's"} per ${tijdGran === 'week' ? 'week' : 'dag'} · peildatum ${tFmt(new Date())}`, 20, 54);
+      const max = Math.max(1, ...d.rijen.flatMap(o => d.matrix[o.id]));
+      // kolomkoppen
+      c.font = '10px Roboto, Arial, sans-serif'; c.textAlign = 'center';
+      let vorigeM = '';
+      d.kolommen.forEach((k, i) => {
+        const x = labelW + i * cel + cel / 2;
+        const m = `${MAANDEN[k.getMonth()]} ${String(k.getFullYear()).slice(2)}`;
+        if (m !== vorigeM) { c.fillStyle = '#1b1f1b'; c.font = '700 10px Roboto, Arial, sans-serif'; c.textAlign = 'left'; c.fillText(m, labelW + i * cel, top - 22); vorigeM = m; c.textAlign = 'center'; }
+        c.fillStyle = '#5b645b'; c.font = '10px Roboto, Arial, sans-serif';
+        c.fillText(tijdGran === 'week' ? String(tIsoWeek(k)) : String(k.getDate()), x, top - 8);
+      });
+      c.textAlign = 'left'; c.fillStyle = '#5b645b'; c.fillText('Afgerond', labelW + d.kolommen.length * cel + 12, top - 8); c.fillText('Laatste activiteit', labelW + d.kolommen.length * cel + 78, top - 8);
+      d.rijen.forEach((o, r) => {
+        const y = top + r * rijH;
+        c.fillStyle = '#1b1f1b'; c.font = '500 12.5px Roboto, Arial, sans-serif'; c.textAlign = 'left';
+        c.fillText(o.name.length > 28 ? o.name.slice(0, 27) + '…' : o.name, 20, y + 18);
+        d.matrix[o.id].forEach((n, i) => {
+          const k = tijdKleur(n, max);
+          c.fillStyle = k ? k.bg : '#f0f2f0';
+          c.fillRect(labelW + i * cel + 1, y + 1, cel - 2, rijH - 2);
+          if (n) { c.fillStyle = k.fg; c.font = '700 10.5px Roboto, Arial, sans-serif'; c.textAlign = 'center'; c.fillText(String(n), labelW + i * cel + cel / 2, y + 18); }
+        });
+        const st = tijdOrgStats(d, o.id);
+        const stil = st.open > 0 && (st.dagen == null || st.dagen > 14);
+        c.textAlign = 'left'; c.font = '12px Roboto, Arial, sans-serif'; c.fillStyle = '#1b1f1b';
+        c.fillText(`${st.klaar}/${st.totaal}`, labelW + d.kolommen.length * cel + 12, y + 18);
+        c.fillStyle = st.open === 0 ? '#1b7f2a' : (stil ? '#c0392b' : '#1b1f1b'); c.font = (stil || st.open === 0 ? '700 ' : '') + '12px Roboto, Arial, sans-serif';
+        c.fillText(st.open === 0 ? 'alles afgerond' : (st.laatste ? `${tFmt(st.laatste)} (${st.dagen} d)` : 'nog niets afgerond'), labelW + d.kolommen.length * cel + 78, y + 18);
+      });
+      c.fillStyle = '#5b645b'; c.font = '11px Roboto, Arial, sans-serif';
+      const ly = top + d.rijen.length * rijH + 24;
+      c.fillText(`Donkerder groen = meer afgerond (max ${max} per vakje). Grijs = niets afgerond. Rood = nog openstaande activiteiten en > 14 dagen niet actief.`, 20, ly);
+      c.fillText('Toegerekend aan de verantwoordelijke organisatie; "afgerond" = resultaat OK of NOK. Bron: Ketentestmonitor.', 20, ly + 18);
+      cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = tijdBestandsnaam('png'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
+    }
+
+    // ============================================================
+    // NIEUW ONTWERP: KPI-rij + heatmap (flow × organisatie)
+    // Wordt alleen getoond als het nieuwe ontwerp aanstaat (body.nd).
+    // Gebruikt dezelfde data en telregels als de rest van het dashboard.
+    // ============================================================
+    function ndEsc(x) { return (x == null ? '' : String(x)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function renderNdDashboard() {
+      const host = document.getElementById('ndDash');
+      if (!host) return;
+      if (!document.body.classList.contains('nd') || !activeKetentest) { host.innerHTML = ''; return; }
+      const st = computeDashboardStats();
+      const afgewezen = getRejectedScenarioIds();
+      const bevOpen = allBevindingen.filter(b => !['hertest_ok', 'vervallen'].includes(b.status)).length;
+      const kpi = (label, waarde, extra, kleur) => `<div class="nd-kpi" style="border-top-color:${kleur || '#026e06'};"><div class="nd-kpi-l">${label}</div><div class="nd-kpi-n">${waarde}</div>${extra || ''}</div>`;
+      const balk = `<div class="nd-bar"><i style="width:${st.totalActs ? Math.round(st.okActs / st.totalActs * 100) : 0}%;background:#1b7f2a"></i><i style="width:${st.totalActs ? Math.round(st.nokActs / st.totalActs * 100) : 0}%;background:#c0392b"></i></div>`;
+      const kpis = `<div class="nd-kpis">
+        ${kpi('Voortgang', st.pct + '%', balk)}
+        ${kpi("Scenario's volledig OK", `${st.okScenarios} / ${st.includedScenarios.length}`)}
+        ${kpi('Open bevindingen', bevOpen, '', bevOpen ? '#c0392b' : '#026e06')}
+        ${kpi('Flows wachten op besluit', st.flowsWachten, '', st.flowsWachten ? '#f5a624' : '#026e06')}
+        ${kpi('Flows afgerond', `${st.flowsAfgerond} / ${st.flowsMeegeteld}`)}
+      </div>`;
+
+      // Heatmap: rijen = flows die meedoen, kolommen = organisaties met activiteiten.
+      const flowRijen = flows.filter(f => getFlowStatus(f.id) !== 'nee')
+        .sort((a, b) => (a.nummer ?? 0) - (b.nummer ?? 0));
+      const orgIdsMetActs = new Set();
+      activities.forEach(a => { if (!afgewezen.has(a.scenario_id)) { if (a.organisation_id) orgIdsMetActs.add(a.organisation_id); if (a.acceptant_org_id) orgIdsMetActs.add(a.acceptant_org_id); } });
+      const kolommen = orgs.filter(o => orgIdsMetActs.has(o.id)).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+      const tel = (acts) => ({ t: acts.length, ok: acts.filter(a => getResult(a.id) === 'ok').length, nok: acts.filter(a => getResult(a.id) === 'nok').length });
+      let rijenHtml = flowRijen.map(f => {
+        const sids = new Set(flowNodes.filter(n => n.flow_id === f.id).map(n => n.scenario_id));
+        const fActs = activities.filter(a => sids.has(a.scenario_id));
+        const tot = tel(fActs);
+        const cellen = kolommen.map(o => {
+          const acts = fActs.filter(a => a.organisation_id === o.id || a.acceptant_org_id === o.id);
+          if (!acts.length) return '<td class="nd-c nd-na">–</td>';
+          const c = tel(acts);
+          const kls = c.nok ? 'nd-nok' : (c.ok === c.t ? 'nd-ok' : (c.ok ? 'nd-bezig' : 'nd-open'));
+          return `<td class="nd-c ${kls}" title="${ndEsc(o.name)}: ${c.ok} OK, ${c.nok} NOK, ${c.t - c.ok - c.nok} open">${c.ok}/${c.t}${c.nok ? ' · ' + c.nok + ' NOK' : ''}</td>`;
+        }).join('');
+        const pct = tot.t ? Math.round((tot.ok + tot.nok) / tot.t * 100) : 0;
+        return `<tr><th class="nd-rij" scope="row">${ndEsc(flowLabel(f))}</th>${cellen}<td class="nd-tot">${pct}%</td></tr>`;
+      }).join('');
+      const heatmap = flowRijen.length && kolommen.length ? `<div class="nd-card">
+        <div class="nd-hm-kop"><h3>Voortgang per flow en organisatie</h3><span class="nd-leg"><i class="nd-ok"></i>alles OK <i class="nd-bezig"></i>bezig <i class="nd-open"></i>open <i class="nd-nok"></i>NOK</span></div>
+        <div style="overflow-x:auto;"><table class="nd-hm"><thead><tr><th></th>${kolommen.map(o => `<th>${ndEsc(o.name)}</th>`).join('')}<th>Totaal</th></tr></thead><tbody>${rijenHtml}</tbody></table></div>
+        <p class="nd-noot">Elke cel: aantal activiteiten op OK / totaal van die organisatie in die flow (als verantwoordelijke of acceptant). Flows die door alle partijen zijn afgewezen tellen niet mee.</p>
+      </div>` : '';
+      host.innerHTML = kpis + heatmap;
+    }
+    document.addEventListener('nd-actief', () => { try { if (activities.length || flows.length) renderNdDashboard(); } catch (e) { console.error(e); } });
 
     // Per organisatie: bij hoeveel scenario's ligt de bal nú bij hen
     // (de eerstvolgende niet-afgeronde activiteit is van hen), en bij

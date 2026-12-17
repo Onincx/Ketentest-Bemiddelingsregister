@@ -547,11 +547,16 @@
           Bevindingen naar Excel
         </button>
       </div>
+      <div class="nd-only" id="nokWeergaveKnoppen" style="gap:8px; margin-bottom:12px;">
+        <button class="btn btn-sm" id="nokWeergaveBord" onclick="setNokWeergave('bord')">Bord</button>
+        <button class="btn btn-sm btn-outline" id="nokWeergaveLijst" onclick="setNokWeergave('lijst')">Lijst</button>
+      </div>
+      <div id="nokBord" style="display:none;"></div>
       <div style="display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;" id="nokFilterBtns">
         <button class="btn btn-sm" data-f="open" onclick="setNokFilter('open',this)" style="background:#2563a8;color:#fff;border-color:#2563a8;">Openstaand</button>
         <button class="btn btn-sm btn-outline" data-f="afgesloten" onclick="setNokFilter('afgesloten',this)">Afgesloten</button>
       </div>
-      <div class="card" style="padding:0;">
+      <div class="card" id="nokTabelKaart" style="padding:0;">
         <div class="table-wrap">
           <table>
             <thead><tr><th>Nummer</th><th>Titel</th><th>Scenario</th><th>Verantw.</th><th>Status</th><th>Datum melding</th></tr></thead>
@@ -1426,7 +1431,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
-  <script src="js/supabase-config.js?v=49"></script>
+  <script src="js/supabase-config.js?v=53"></script>
   <script>
     function esc(s) { return (s == null ? '' : String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
 
@@ -3286,8 +3291,61 @@
       blokkerend: { bg: '#fecaca', fg: '#991b1b' },
     };
 
+    // ── Nieuw ontwerp: bevindingenbord ─────────────────────────
+    function nokWeergave() {
+      try { return localStorage.getItem('nd_nok_weergave') === 'lijst' ? 'lijst' : 'bord'; } catch (e) { return 'bord'; }
+    }
+    function setNokWeergave(w) {
+      try { localStorage.setItem('nd_nok_weergave', w); } catch (e) {}
+      renderNokTable();
+    }
+    function ndBordActief() { return document.body.classList.contains('nd') && nokWeergave() === 'bord'; }
+    function renderNokBord() {
+      const host = document.getElementById('nokBord');
+      const kaart = document.getElementById('nokTabelKaart');
+      const filterKnoppen = document.getElementById('nokFilterBtns');
+      if (!host) return;
+      host.style.display = ''; if (kaart) kaart.style.display = 'none'; if (filterKnoppen) filterKnoppen.style.display = 'none';
+      const kolommen = [
+        { key: 'nieuw', titel: 'Nieuw', test: b => b.status === 'nieuw' },
+        { key: 'in_behandeling', titel: 'In behandeling', test: b => b.status === 'in_behandeling' },
+        { key: 'opgelost_wacht_hertest', titel: 'Opgelost – hertest', test: b => b.status === 'opgelost_wacht_hertest' },
+        { key: 'afgesloten', titel: 'Afgesloten', test: b => b.status === 'hertest_ok' || b.status === 'vervallen' },
+      ];
+      const dagen = b => Math.max(0, Math.round(((b.resolved_at ? new Date(b.resolved_at) : new Date()) - new Date(b.created_at)) / 86400000));
+      const kaartHtml = b => {
+        const act = activities.find(a => a.id === b.activity_id);
+        const scen = act ? scenarios.find(s => s.id === act.scenario_id) : (b.scenario_id ? scenarios.find(s => s.id === b.scenario_id) : null);
+        const eigenaar = orgs.find(o => o.id === (b.owner_org_id || act?.organisation_id));
+        const k = getOrgKleur(eigenaar?.id, orgs);
+        const prio = { laag: '#c9cfc9', midden: '#f5a624', hoog: '#e67e22', blokkerend: '#c0392b' }[b.prioriteit] || '#f5a624';
+        const af = b.status === 'hertest_ok' ? '<span class="nd-chip nd-chip-ok">Hertest OK</span>' : (b.status === 'vervallen' ? '<span class="nd-chip nd-chip-o">Vervallen</span>' : '');
+        return `<div class="nd-bkaart" style="border-left-color:${prio};" onclick="openBevindingModal('${b.id}')" tabindex="0" onkeydown="if(event.key==='Enter')openBevindingModal('${b.id}')">
+          <div class="nd-bk-kop"><b>B${b.bevinding_nummer}</b>${af}${b.gerelateerde_bevinding_id ? '<span class="nd-bk-sub" title="Vervolgbevinding">🔗</span>' : ''}</div>
+          <div class="nd-bk-titel">${b.titel ? String(b.titel).replace(/</g, '&lt;') : '—'}</div>
+          <div class="nd-bk-voet">${eigenaar ? `<span class="badge" style="background:${k.bg};color:${k.fg};font-size:10.5px;">${eigenaar.name}</span>` : ''}${scen ? `<span class="nd-bk-sub">${scen.code}</span>` : ''}<span class="nd-bk-sub" style="margin-left:auto;">${dagen(b)} d</span></div>
+        </div>`;
+      };
+      host.innerHTML = `<div class="nd-bord">${kolommen.map(c => {
+        const items = bevindingen.filter(c.test).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        return `<div class="nd-bkol"><h4>${c.titel} <span>${items.length}</span></h4><div class="nd-bkol-lijst">${items.map(kaartHtml).join('') || '<p class="nd-bk-leeg">Geen bevindingen</p>'}</div></div>`;
+      }).join('')}</div>`;
+    }
+    document.addEventListener('nd-actief', () => { try { if (typeof renderNokTable === 'function' && document.getElementById('nokBord')) renderNokTable(); } catch (e) {} });
+
     function renderNokTable() {
       const tb = document.getElementById('nokTable');
+      // Weergave-schakelaar: bord (nieuw ontwerp) of de gewone lijst.
+      const wk = document.getElementById('nokWeergaveKnoppen');
+      if (wk && document.body.classList.contains('nd')) {
+        const bord = nokWeergave() === 'bord';
+        const bB = document.getElementById('nokWeergaveBord'), bL = document.getElementById('nokWeergaveLijst');
+        bB.classList.toggle('btn-outline', !bord); bB.classList.toggle('btn-primary', bord);
+        bL.classList.toggle('btn-outline', bord); bL.classList.toggle('btn-primary', !bord);
+      }
+      if (ndBordActief()) { renderNokBord(); return; }
+      { const h = document.getElementById('nokBord'), k = document.getElementById('nokTabelKaart'), f = document.getElementById('nokFilterBtns');
+        if (h) h.style.display = 'none'; if (k) k.style.display = ''; if (f) f.style.display = 'flex'; }
       let rows = bevindingen;
       if (nokFilter === 'open') rows = rows.filter(b => b.status !== 'hertest_ok' && b.status !== 'vervallen');
       else if (nokFilter === 'afgesloten') rows = rows.filter(b => b.status === 'hertest_ok' || b.status === 'vervallen');

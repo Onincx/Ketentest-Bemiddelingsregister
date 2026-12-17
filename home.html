@@ -92,11 +92,12 @@
       </div>
     </div>
 
+    <div id="ndHome"></div>
     <div id="homeTegels"></div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="js/supabase-config.js?v=49"></script>
+  <script src="js/supabase-config.js?v=53"></script>
   <script>
     function esc(s) { return (s == null ? '' : String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\"/g,'&quot;'); }
     let currentUser = null, currentProfile = null, effectiefOrgId = null;
@@ -216,8 +217,156 @@
       document.getElementById('homeTitel').textContent = 'Ketentestmonitor' + (ketentestNaam ? ' ' + ketentestNaam : '');
 
       renderHomeTegels(profile?.role, result?.active?.model);
+      ndHomeCtx = { ketentest: result?.active, profile };
+      ndRenderHome();
       toonOnderhoudsmeldingIndienNodig();
     })();
+
+
+    // ============================================================
+    // NIEUW ONTWERP: persoonlijke startpagina ("wat moet ik nu doen?")
+    // Alleen zichtbaar als het nieuwe ontwerp aanstaat (body.nd).
+    // ============================================================
+    let ndHomeCtx = null;
+    let ndHomeBezig = false;
+    async function ndRenderHome() {
+      if (ndHomeBezig) return; ndHomeBezig = true;
+      try { await ndRenderHomeInner(); } finally { ndHomeBezig = false; }
+    }
+    async function ndRenderHomeInner() {
+      const host = document.getElementById('ndHome');
+      if (!host || !ndHomeCtx) return;
+      if (!document.body.classList.contains('nd')) { host.innerHTML = ''; return; }
+      const { ketentest, profile } = ndHomeCtx;
+      const orgId = effectiefOrgId;
+      if (!ketentest) { host.innerHTML = ''; return; }
+      host.innerHTML = '<p style="color:var(--text-muted);">Laden…</p>';
+      const kid = ketentest.id;
+      try {
+        const { data: sc } = await sb.from('scenarios').select('id,code,title').eq('ketentest_id', kid).order('code');
+        const scenarios = sc || [];
+        const sids = scenarios.map(s => s.id);
+        const [acts, res, flowsR, nodes, edges, part, bev, orgsR] = await Promise.all([
+          sids.length ? fetchAllRows((f, t) => sb.from('activities').select('id,scenario_id,sort_order,description,organisation_id,acceptant_org_id').in('scenario_id', sids).order('sort_order').order('id').range(f, t)) : { data: [] },
+          fetchAllRows((f, t) => sb.from('activity_results').select('activity_id,result').order('id').range(f, t)),
+          sb.from('flows').select('*').eq('ketentest_id', kid),
+          fetchAllRows((f, t) => sb.from('flow_nodes').select('scenario_id,flow_id,is_start').eq('ketentest_id', kid).order('id').range(f, t)),
+          fetchAllRows((f, t) => sb.from('flow_edges').select('from_id,to_id').eq('ketentest_id', kid).order('id').range(f, t)),
+          fetchAllRows((f, t) => sb.from('flow_participation').select('flow_id,organisation_id,wants_to_test').order('id').range(f, t)),
+          fetchAllRows((f, t) => sb.from('bevindingen').select('*').eq('ketentest_id', kid).order('created_at', { ascending: false }).order('id').range(f, t)),
+          sb.from('organisations').select('id,name'),
+        ]);
+        const activities = acts.data || [];
+        const actIds = new Set(activities.map(a => a.id));
+        const resMap = {}; (res.data || []).forEach(r => { if (actIds.has(r.activity_id)) resMap[r.activity_id] = r.result; });
+        const flows = flowsR.data || [], flowNodes = nodes.data || [], flowEdges = edges.data || [], participation = part.data || [];
+        const bevindingen = bev.data || [];
+        const orgs = orgsR.data || [];
+        const orgNaam = id => orgs.find(o => o.id === id)?.name || '';
+        const getRes = id => resMap[id] || 'open';
+
+        // Afgewezen flows (alle betrokken partijen 'nee') tellen niet mee, net als op het dashboard.
+        const rejected = new Set();
+        flows.forEach(f => {
+          const sidsF = new Set(flowNodes.filter(n => n.flow_id === f.id).map(n => n.scenario_id));
+          const involved = new Set();
+          activities.filter(a => sidsF.has(a.scenario_id)).forEach(a => { if (a.organisation_id) involved.add(a.organisation_id); if (a.acceptant_org_id) involved.add(a.acceptant_org_id); });
+          if (!involved.size) return;
+          const d = [...involved].map(o => participation.find(p => p.flow_id === f.id && p.organisation_id === o));
+          if (d.every(x => x && x.wants_to_test === false)) sidsF.forEach(x => rejected.add(x));
+        });
+
+        const byScenario = {}; activities.forEach(a => { (byScenario[a.scenario_id] = byScenario[a.scenario_id] || []).push(a); });
+        Object.values(byScenario).forEach(l => l.sort((a, b) => a.sort_order - b.sort_order));
+        const flowOfScenario = {}; flowNodes.forEach(n => { const f = flows.find(x => x.id === n.flow_id); if (f) flowOfScenario[n.scenario_id] = f; });
+        const isInFlow = id => flowNodes.some(n => n.scenario_id === id && n.flow_id);
+        const isStart = id => !!flowNodes.find(n => n.scenario_id === id)?.is_start;
+        const voorgangers = id => { const v = flowEdges.filter(e => e.to_id === id).map(e => e.from_id); return v.length ? v : flowEdges.filter(e => e.from_id === id).map(e => e.to_id); };
+        const volledigOk = id => { const l = byScenario[id] || []; return l.length > 0 && l.every(a => getRes(a.id) === 'ok'); };
+        const magStarten = id => !isInFlow(id) || isStart(id) || !voorgangers(id).length || voorgangers(id).every(volledigOk);
+        const eigenaar = a => a.acceptant_org_id || a.organisation_id || null;
+        const bottleneck = id => { const l = byScenario[id] || []; const b = l.find(a => getRes(a.id) !== 'ok') || null; return { b, geblokkeerd: !!(b && l[0] && b.id === l[0].id && !magStarten(id)) }; };
+
+        const nu = new Date();
+        const nietGestart = ketentest.start_op && new Date(ketentest.start_op) > nu && profile?.role !== 'admin';
+
+        const mijn = [], wacht = [];
+        scenarios.forEach(s => {
+          const l = byScenario[s.id] || [];
+          if (!l.some(a => a.organisation_id === orgId || a.acceptant_org_id === orgId)) return;
+          const { b, geblokkeerd } = bottleneck(s.id);
+          if (!b) return;
+          if (!geblokkeerd && eigenaar(b) === orgId) mijn.push({ s, b });
+          else if (l.some(a => getRes(a.id) !== 'ok' && (a.organisation_id === orgId || a.acceptant_org_id === orgId))) wacht.push({ s, b, geblokkeerd });
+        });
+
+        // Voortgang (zelfde regel als dashboard): ok+nok / totaal, zonder afgewezen flows.
+        const alleActs = activities.filter(a => !rejected.has(a.scenario_id));
+        const tot = alleActs.length, ok = alleActs.filter(a => getRes(a.id) === 'ok').length, nok = alleActs.filter(a => getRes(a.id) === 'nok').length;
+        const pct = tot ? Math.round((ok + nok) / tot * 100) : 0;
+        const mijnActs = alleActs.filter(a => a.organisation_id === orgId || a.acceptant_org_id === orgId);
+        const mTot = mijnActs.length, mDone = mijnActs.filter(a => ['ok', 'nok'].includes(getRes(a.id))).length;
+        const mPct = mTot ? Math.round(mDone / mTot * 100) : 0;
+
+        // Bevindingen die mijn organisatie raken
+        const bevOpen = bevindingen.filter(b => !['hertest_ok', 'vervallen'].includes(b.status));
+        const bevMijn = bevOpen.filter(b => b.owner_org_id === orgId || b.gemeld_door_org_id === orgId);
+        const statusTxt = { nieuw: 'Nieuw', in_behandeling: 'In behandeling', opgelost_wacht_hertest: 'Wacht op hertest' };
+        const statusKls = { nieuw: 'nd-chip-w', in_behandeling: 'nd-chip-i', opgelost_wacht_hertest: 'nd-chip-o' };
+
+        // Recente activiteit (kan leeg zijn als de gebruiker het logboek niet mag lezen)
+        let recent = [];
+        try {
+          const { data: log } = await sb.from('activity_log').select('action,details,created_at,users(name,email)').eq('ketentest_id', kid).eq('action', 'activity_result').order('created_at', { ascending: false }).limit(6);
+          recent = log || [];
+        } catch (e) {}
+
+        const uur = nu.getHours();
+        const groet = uur < 6 ? 'Goedenacht' : uur < 12 ? 'Goedemorgen' : uur < 18 ? 'Goedemiddag' : 'Goedenavond';
+        const voornaam = (profile?.name || '').split(' ')[0];
+        document.getElementById('homeTitel').textContent = `${groet}${voornaam ? ', ' + voornaam : ''}`;
+        const sub = document.querySelector('.page-header-left p');
+        if (sub) sub.textContent = `${ketentest.naam}${orgNaam(orgId) ? ' · ' + orgNaam(orgId) : ''} — ${nietGestart ? 'de ketentest is nog niet gestart.' : `je hebt ${mijn.length} ${mijn.length === 1 ? 'actie' : 'acties'} open en ${bevMijn.length} ${bevMijn.length === 1 ? 'bevinding' : 'bevindingen'} die aandacht ${bevMijn.length === 1 ? 'vraagt' : 'vragen'}.`}`;
+
+        const rond = (p, ok_, nok_) => {
+          const R = 15.9, om = 2 * Math.PI * R;
+          const okL = tot ? ok_ / tot * 100 : 0, nokL = tot ? nok_ / tot * 100 : 0;
+          return `<svg width="104" height="104" viewBox="0 0 42 42" role="img" aria-label="Voortgang ${p}%"><circle cx="21" cy="21" r="${R}" fill="none" stroke="#e6eae6" stroke-width="5"/>
+            <circle cx="21" cy="21" r="${R}" fill="none" stroke="#1b7f2a" stroke-width="5" stroke-dasharray="${okL} ${100 - okL}" pathLength="100" transform="rotate(-90 21 21)"/>
+            <circle cx="21" cy="21" r="${R}" fill="none" stroke="#c0392b" stroke-width="5" stroke-dasharray="${nokL} ${100 - nokL}" stroke-dashoffset="${-okL}" pathLength="100" transform="rotate(-90 21 21)"/>
+            <text x="21" y="23.5" text-anchor="middle" font-size="8" font-weight="700" fill="#1b1f1b">${p}%</text></svg>`;
+        };
+        const regelActie = ({ s, b }) => `<tr><td class="nd-h-code">${esc(s.code)}</td><td>${esc(b.description || s.title || '')}${flowOfScenario[s.id] ? `<div class="nd-h-sub">${esc(flowLabel(flowOfScenario[s.id]))}</div>` : ''}</td><td style="text-align:right;white-space:nowrap;"><a class="btn btn-primary btn-sm" href="app.html?scenario=${encodeURIComponent(s.id)}">Openen</a></td></tr>`;
+        const regelWacht = ({ s, b, geblokkeerd }) => `<tr><td class="nd-h-code">${esc(s.code)}</td><td>${esc(s.title || '')}<div class="nd-h-sub">${geblokkeerd ? 'wacht op een eerder scenario in de flow' : 'wacht op ' + esc(orgNaam(eigenaar(b)) || 'een andere partij')}</div></td><td style="text-align:right;"><a class="btn btn-outline btn-sm" href="app.html?scenario=${encodeURIComponent(s.id)}">Bekijken</a></td></tr>`;
+        const logTekst = l => { const d = l.details || {}; const wie = l.users?.name || l.users?.email || 'Iemand'; return `<b>${esc(wie)}</b> zette ${esc(d.scenario_code || '')} ${d.activity_description ? '– ' + esc(String(d.activity_description).slice(0, 60)) : ''} op <b>${esc(String(d.result || '').toUpperCase())}</b><div class="nd-h-sub">${new Date(l.created_at).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>`; };
+
+        host.innerHTML = `
+          ${nietGestart ? `<div class="alert alert-info" style="margin-bottom:16px;">Deze ketentest start op ${new Date(ketentest.start_op).toLocaleString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}. Tot die tijd kun je nog geen resultaten invullen.</div>` : ''}
+          <div class="nd-home-grid">
+            <div class="nd-card nd-span2"><h3>Mijn acties <span class="nd-count">${mijn.length}</span></h3>
+              ${mijn.length ? `<table class="nd-h-tab"><tbody>${mijn.slice(0, 8).map(regelActie).join('')}</tbody></table>${mijn.length > 8 ? `<p class="nd-noot">En nog ${mijn.length - 8} andere.</p>` : ''}` : '<p class="nd-leeg">Je hebt op dit moment niets te doen. 🎉</p>'}
+              <div style="margin-top:10px;"><a class="btn btn-outline btn-sm" href="mijn-acties.html">Alle acties bekijken →</a></div>
+            </div>
+            <div class="nd-card"><h3>Voortgang ketentest</h3>
+              <div style="display:flex;align-items:center;gap:16px;">${rond(pct, ok, nok)}
+                <div class="nd-h-sub" style="font-size:12.5px;"><span style="font-size:22px;font-weight:300;color:#1b1f1b;">${ok + nok} / ${tot}</span><br>activiteiten gedaan<br><span style="color:#c0392b;">${nok} NOK</span> · ${tot - ok - nok} open</div></div>
+              ${mTot ? `<div class="nd-h-sub" style="margin-top:12px;">Jouw organisatie: ${mDone} van ${mTot} (${mPct}%)</div><div class="nd-bar" style="margin-top:4px;"><i style="width:${mPct}%;background:#026e06"></i></div>` : ''}
+            </div>
+            <div class="nd-card"><h3>Bevindingen die jou raken <span class="nd-count">${bevMijn.length}</span></h3>
+              ${bevMijn.length ? bevMijn.slice(0, 5).map(b => `<p class="nd-h-bev"><a href="admin.html?tab=nok&bevinding=${encodeURIComponent(b.id)}"><span class="nd-chip ${statusKls[b.status] || 'nd-chip-o'}">B${esc(b.bevinding_nummer)}</span> ${esc(b.titel || '')}</a><span class="nd-h-sub"> ${statusTxt[b.status] || esc(b.status)}</span></p>`).join('') : '<p class="nd-leeg">Geen open bevindingen voor jouw organisatie.</p>'}
+              <div style="margin-top:8px;"><a class="btn btn-outline btn-sm" href="admin.html?tab=nok">Alle bevindingen →</a></div>
+            </div>
+            <div class="nd-card"><h3>Wacht op anderen <span class="nd-count">${wacht.length}</span></h3>
+              ${wacht.length ? `<table class="nd-h-tab"><tbody>${wacht.slice(0, 5).map(regelWacht).join('')}</tbody></table>` : '<p class="nd-leeg">Je wacht op niemand.</p>'}
+            </div>
+            ${recent.length ? `<div class="nd-card"><h3>Laatste activiteit</h3>${recent.map(l => `<p class="nd-h-log">${logTekst(l)}</p>`).join('')}</div>` : ''}
+          </div>`;
+      } catch (err) {
+        console.error('Nieuwe Home:', err);
+        host.innerHTML = '';
+      }
+    }
+    document.addEventListener('nd-actief', () => { ndRenderHome(); });
 
     async function toonOnderhoudsmeldingIndienNodig() {
       const { data } = await sb.from('onderhoudsmeldingen').select('*').order('created_at', { ascending: false }).limit(1).maybeSingle();

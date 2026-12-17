@@ -253,7 +253,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="js/supabase-config.js?v=49"></script>
+  <script src="js/supabase-config.js?v=53"></script>
   <script>
     function esc(s) { return (s == null ? '' : String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
 
@@ -1830,7 +1830,8 @@
             ? (scenarios.find(s => directeVoorgangersInFlow(a.scenario_id).includes(s.id))?.code || 'het vorige scenario')
             : null;
 
-          return `<div class="activity-row" id="row-${a.id}">
+          const stapStatus = r.result === 'ok' ? 'ok' : (r.result === 'nok' ? 'nok' : ((isBlocked || isFlowBlocked) ? 'wacht' : 'aanzet'));
+          return `<div class="activity-row st-${stapStatus}" id="row-${a.id}">
             <div style="color:var(--text-muted); font-size:12px;">${a.sort_order}</div>
             <div>${orgName ? `<span class="org-pill" style="background:${getOrgKleur(a.organisation_id, allOrgs).bg};color:${getOrgKleur(a.organisation_id, allOrgs).fg};${a.organisation_id === myOrgId ? 'box-shadow:0 0 0 1.5px currentColor;' : ''}">${orgCode || orgName}</span>` : '—'}</div>
             <div style="font-size:13px;">${highlightNotificaties(a.description)}</div>

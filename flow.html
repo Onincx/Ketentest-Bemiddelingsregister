@@ -334,7 +334,7 @@
   <div class="connect-hint" id="connectHint">🔗 Klik nu op het doelscenario</div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="js/supabase-config.js?v=49"></script>
+  <script src="js/supabase-config.js?v=53"></script>
   <script>
     let currentUser, currentProfile, effectiefOrgId = null;
     let scenarios = [], activities = [], results = [], orgs = {};
@@ -418,7 +418,7 @@
       const bh = banner ? Math.ceil(banner.getBoundingClientRect().height) : 121;
       const nav = document.getElementById('mainNav');
       if (nav) nav.style.top = bh + 'px';
-      const nh = 56;
+      const nh = nav ? Math.round(nav.getBoundingClientRect().height) || 56 : 56;
       const tbh = 44;
       const toolbarTop = bh + nh;
       const canvasTop  = toolbarTop + tbh;
@@ -432,6 +432,9 @@
       document.getElementById('sidebar').style.top = canvasTop + 'px';
       document.getElementById('detailsPanel').style.top = (canvasTop + CANVAS_H) + 'px';
     }
+
+    // Nieuw ontwerp: de menubalk is dan lager (44px); layout opnieuw uitrekenen.
+    document.addEventListener('nd-balk', () => { try { applyLayout(); } catch (e) {} });
 
     // ── Init ──────────────────────────────────────────────────
     let activeKetentest = null;
