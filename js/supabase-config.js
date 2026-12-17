@@ -425,7 +425,7 @@ async function ensureActiveKetentest() {
     setActiveKetentestId(active.id);
   }
 
-  ontwerpSynchroniseer(active);
+  ontwerpSynchroniseer(active, all);
   return { active, all };
 }
 
@@ -1021,15 +1021,21 @@ function _ndPasToe() {
   body.classList.add('nd');
   if (!document.getElementById('nd-css')) {
     const l = document.createElement('link');
-    l.id = 'nd-css'; l.rel = 'stylesheet'; l.href = 'css/nieuw-ontwerp.css?v=1';
+    l.id = 'nd-css'; l.rel = 'stylesheet'; l.href = 'css/nieuw-ontwerp.css?v=8';
     document.head.appendChild(l);
     const f = document.createElement('link');
     f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap';
     document.head.appendChild(f);
   }
   const nav = document.querySelector('.topnav');
-  // De flow-pagina heeft een vaste bovenbalk met eigen layout: daar alleen kleuren.
-  if (!nav || getComputedStyle(nav).position === 'fixed' || document.getElementById('ndSide')) return;
+  // De flow-pagina heeft een vaste bovenbalk en een eigen vaste layout: daar blijft de
+  // inhoud staan en schuift het menu als lade over de pagina (hamburger), i.p.v. een vaste kolom.
+  const vast = !!nav && getComputedStyle(nav).position === 'fixed';
+  if (vast) {
+    body.classList.add('nd-lite');
+    nav.style.setProperty('background', '#026e06 url(css/banner.avif) center bottom/cover no-repeat', 'important');
+  }
+  if (!nav || document.getElementById('ndSide')) return;
 
   const side = document.createElement('aside');
   side.className = 'nd-side'; side.id = 'ndSide';
@@ -1043,41 +1049,145 @@ function _ndPasToe() {
   burger.innerHTML = '<span></span>';
   nav.insertBefore(burger, nav.firstChild);
 
-  const shell = document.createElement('div'); shell.className = 'nd-shell';
-  const content = document.createElement('div'); content.className = 'nd-content';
-  let n = nav.nextSibling;
-  while (n) {
-    const next = n.nextSibling;
-    if (n.nodeType === 1 && n.tagName === 'FOOTER') break;
-    content.appendChild(n);
-    n = next;
-  }
   const scrim = document.createElement('div'); scrim.className = 'nd-scrim';
-  shell.append(side, content);
-  nav.after(shell);
-  body.appendChild(scrim);
+  if (vast) {
+    side.classList.add('nd-drawer');
+    body.append(side, scrim);
+  } else {
+    const shell = document.createElement('div'); shell.className = 'nd-shell';
+    const content = document.createElement('div'); content.className = 'nd-content';
+    let n = nav.nextSibling;
+    while (n) {
+      const next = n.nextSibling;
+      if (n.nodeType === 1 && n.tagName === 'FOOTER') break;
+      content.appendChild(n);
+      n = next;
+    }
+    shell.append(side, content);
+    nav.after(shell);
+    body.appendChild(scrim);
+  }
 
   // Voorbeeld/handmatige footer voor pagina's zonder eigen footer is niet nodig; bestaande footer wordt alleen herkleurd.
+  document.addEventListener('click', e => { if (e.target && e.target.id === 'bevindingModalOverlay' && document.body.classList.contains('nd')) e.target.remove(); });
   const klein = () => window.matchMedia('(max-width: 900px)').matches;
-  if (!klein()) { try { if (localStorage.getItem('nd_collapsed') === '1') body.classList.add('nd-collapsed'); } catch (e) {} }
+  if (!klein() && !vast) { try { if (localStorage.getItem('nd_collapsed') === '1') body.classList.add('nd-collapsed'); } catch (e) {} }
   burger.addEventListener('click', () => {
-    if (klein()) body.classList.toggle('nd-open');
+    if (vast) { side.style.top = Math.ceil(nav.getBoundingClientRect().bottom) + 'px'; scrim.style.top = side.style.top; body.classList.toggle('nd-open'); }
+    else if (klein()) body.classList.toggle('nd-open');
     else { const c = body.classList.toggle('nd-collapsed'); try { localStorage.setItem('nd_collapsed', c ? '1' : '0'); } catch (e) {} }
   });
   scrim.addEventListener('click', () => body.classList.remove('nd-open'));
+  ndBouwZoekveld(nav, burger);
+  ndBouwTekstgrootte(nav);
+  document.dispatchEvent(new Event('nd-balk'));
+  if (window._ndKeuzeData) ndBouwKetentestKeuze(window._ndKeuzeData.all, window._ndKeuzeData.active);
 }
+
+
+// Tekstgrootte kiezen in de menubalk: A (normaal), A+ (groter), A++ (veel groter). Per browser onthouden.
+const ND_TEKST_SCHAAL = [1, 1.15, 1.3];
+function ndZetTekst(n) {
+  n = Math.max(0, Math.min(2, n | 0));
+  document.body.style.setProperty('--nd-z', document.body.classList.contains('nd-lite') ? 1 : ND_TEKST_SCHAAL[n]);
+  try { localStorage.setItem('nd_tekst', String(n)); } catch (e) {}
+  document.querySelectorAll('.nd-tekst button').forEach((b, i) => b.setAttribute('aria-pressed', i === n ? 'true' : 'false'));
+}
+function ndBouwTekstgrootte(nav) {
+  let n = 0;
+  try { n = parseInt(localStorage.getItem('nd_tekst') || '0', 10) || 0; } catch (e) {}
+  if (!document.getElementById('ndTekst')) {
+    const g = document.createElement('div');
+    g.className = 'nd-tekst'; g.id = 'ndTekst'; g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Tekstgrootte');
+    g.innerHTML = ['Normale tekst', 'Grotere tekst', 'Grootste tekst'].map((t, i) => `<button type="button" title="${t}" aria-label="${t}" aria-pressed="false">A</button>`).join('');
+    g.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => ndZetTekst(i)));
+    const rechts = nav.querySelector('.topnav-right');
+    if (rechts) nav.insertBefore(g, rechts); else nav.appendChild(g);
+  }
+  ndZetTekst(n);
+}
+
+// Zoekveld in de menubalk: scenario's, flows en bevindingen van de actieve ketentest.
+function ndBouwZoekveld(nav, ankerNa) {
+  if (document.getElementById('ndZoek')) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'nd-zoek'; wrap.id = 'ndZoek';
+  wrap.innerHTML = '<input type="search" id="ndZoekInput" placeholder="Zoeken…" autocomplete="off" aria-label="Zoeken"><div class="nd-zoek-res" id="ndZoekRes" style="display:none;"></div>';
+  ankerNa.after(wrap);
+  const input = wrap.querySelector('input'), res = wrap.querySelector('#ndZoekRes');
+  let index = null, bezig = null;
+  const esc2 = x => (x == null ? '' : String(x)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  async function laad() {
+    if (index) return index;
+    if (bezig) return bezig;
+    bezig = (async () => {
+      const kt = await ensureActiveKetentest();
+      if (!kt) return (index = []);
+      const kid = kt.active.id;
+      const [sc, fl, bv] = await Promise.all([
+        sb.from('scenarios').select('id,code,title').eq('ketentest_id', kid),
+        sb.from('flows').select('id,name,nummer').eq('ketentest_id', kid),
+        sb.from('bevindingen').select('id,bevinding_nummer,titel').eq('ketentest_id', kid),
+      ]);
+      index = [
+        ...(sc.data || []).map(x => ({ t: "Scenario", label: `${x.code} — ${x.title || ''}`, zoek: `${x.code} ${x.title || ''}`, href: 'app.html?scenario=' + encodeURIComponent(x.id) })),
+        ...(fl.data || []).map(x => ({ t: 'Flow', label: flowLabel(x), zoek: `${x.nummer ?? ''} ${x.name || ''} flow`, href: 'flow.html?flow=' + encodeURIComponent(x.id) })),
+        ...(bv.data || []).map(x => ({ t: 'Bevinding', label: `B${x.bevinding_nummer} — ${x.titel || ''}`, zoek: `b${x.bevinding_nummer} ${x.titel || ''}`, href: 'admin.html?tab=nok&bevinding=' + encodeURIComponent(x.id) })),
+      ];
+      return index;
+    })();
+    return bezig;
+  }
+  async function toon() {
+    const q = input.value.trim().toLowerCase();
+    if (q.length < 2) { res.style.display = 'none'; return; }
+    const lijst = await laad();
+    const delen = q.split(/\s+/);
+    const treffers = lijst.filter(x => { const z = x.zoek.toLowerCase(); return delen.every(d => z.includes(d)); }).slice(0, 10);
+    res.innerHTML = treffers.length
+      ? treffers.map(x => `<a href="${x.href}"><span class="nd-zoek-t">${x.t}</span>${esc2(x.label)}</a>`).join('')
+      : '<div class="nd-zoek-leeg">Niets gevonden</div>';
+    res.style.display = '';
+  }
+  input.addEventListener('focus', () => { laad(); });
+  input.addEventListener('input', toon);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { res.style.display = 'none'; input.blur(); }
+    if (e.key === 'Enter') { const a = res.querySelector('a'); if (a) location.href = a.getAttribute('href'); }
+  });
+  document.addEventListener('click', e => { if (!wrap.contains(e.target)) res.style.display = 'none'; });
+}
+
+// Ketentest kiezen in de menubalk (alleen als je er meer dan één mag zien).
+function ndBouwKetentestKeuze(all, active) {
+  window._ndKeuzeData = { all, active };
+  const nav = document.querySelector('.topnav');
+  if (!nav || !document.body.classList.contains('nd') || document.getElementById('ndKeuze') || !all || all.length < 2) return;
+  const sel = document.createElement('select');
+  sel.id = 'ndKeuze'; sel.className = 'nd-keuze'; sel.setAttribute('aria-label', 'Ketentest');
+  sel.innerHTML = all.map(k => `<option value="${k.id}" ${k.id === active.id ? 'selected' : ''}>${(k.naam || '').replace(/</g, '&lt;')}${k.status === 'afgesloten' ? ' (afgesloten)' : ''}</option>`).join('');
+  sel.addEventListener('change', () => { setActiveKetentestId(sel.value); location.reload(); });
+  const anker = document.getElementById('ndZoek') || nav.firstChild;
+  anker.after ? anker.after(sel) : nav.appendChild(sel);
+  const label = document.getElementById('ketentestLabel');
+  if (label) label.classList.add('nd-verberg');
+}
+
 function ontwerpToepassen() {
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _ndPasToe, { once: true });
-  else _ndPasToe();
+  const klaar = () => { _ndPasToe(); document.dispatchEvent(new Event('nd-actief')); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', klaar, { once: true });
+  else klaar();
 }
 // Wordt aangeroepen zodra de actieve ketentest bekend is.
-function ontwerpSynchroniseer(ketentest) {
+function ontwerpSynchroniseer(ketentest, alle) {
   try {
     const vlag = !!(ketentest && ketentest.nieuw_ontwerp);
     if (ketentest && ketentest.id) localStorage.setItem(_ndSleutel(ketentest.id), vlag ? '1' : '0');
     const wil = vlag || ontwerpVoorbeeldActief();
     const heeft = document.body && document.body.classList.contains('nd');
+    if (alle) window._ndKeuzeData = { all: alle, active: ketentest };
     if (wil && !heeft) ontwerpToepassen();
+    else if (wil && heeft && alle) ndBouwKetentestKeuze(alle, ketentest);
     else if (!wil && heeft && !sessionStorage.getItem('nd_herlaad')) {
       // Stond nog aan vanuit de cache maar is inmiddels uitgezet: eenmalig herladen.
       sessionStorage.setItem('nd_herlaad', '1'); location.reload();
