@@ -1021,67 +1021,53 @@ function _ndPasToe() {
   body.classList.add('nd');
   if (!document.getElementById('nd-css')) {
     const l = document.createElement('link');
-    l.id = 'nd-css'; l.rel = 'stylesheet'; l.href = 'css/nieuw-ontwerp.css?v=8';
+    l.id = 'nd-css'; l.rel = 'stylesheet'; l.href = 'css/nieuw-ontwerp.css?v=9';
     document.head.appendChild(l);
     const f = document.createElement('link');
     f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap';
     document.head.appendChild(f);
   }
   const nav = document.querySelector('.topnav');
-  // De flow-pagina heeft een vaste bovenbalk en een eigen vaste layout: daar blijft de
-  // inhoud staan en schuift het menu als lade over de pagina (hamburger), i.p.v. een vaste kolom.
+  // De flow-pagina heeft een vaste bovenbalk en een eigen vaste layout: daar komt geen
+  // witte banner boven de balk (het scherm blijft voor de flow), verder is de balk gelijk.
   const vast = !!nav && getComputedStyle(nav).position === 'fixed';
-  if (vast) {
-    body.classList.add('nd-lite');
-    nav.style.setProperty('background', '#026e06 url(css/banner.avif) center bottom/cover no-repeat', 'important');
-  }
-  if (!nav || document.getElementById('ndSide')) return;
+  if (vast) body.classList.add('nd-lite');
+  if (!nav || nav.classList.contains('nd-topbar')) return;
+  nav.classList.add('nd-topbar');
 
-  const side = document.createElement('aside');
-  side.className = 'nd-side'; side.id = 'ndSide';
-  const titel = document.createElement('div');
-  titel.className = 'nd-side-title'; titel.textContent = 'Navigatie';
-  side.appendChild(titel);
-  [...nav.children].filter(el => el.matches('a, .nav-dropdown')).forEach(el => side.appendChild(el));
-
+  // Rij 1: menu-knop (mobiel), merk/titel, keuze, tekstgrootte, zoeken, gebruiker
   const burger = document.createElement('button');
   burger.type = 'button'; burger.className = 'nd-burger'; burger.setAttribute('aria-label', 'Menu');
   burger.innerHTML = '<span></span>';
-  nav.insertBefore(burger, nav.firstChild);
+  const merk = document.createElement('a');
+  merk.className = 'nd-merk'; merk.href = 'home.html';
+  const titel = /ipgb/i.test(location.hostname) ? 'Ketentestmonitor PGB' : 'Ketentestmonitor';
+  merk.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6.5L4.5 19a1.6 1.6 0 0 0 1.4 2.4h12.2a1.6 1.6 0 0 0 1.4-2.4L14 9.5V3"/><path d="M7.5 15h9"/></svg><span></span>';
+  merk.lastChild.textContent = titel;
+  const breuk = document.createElement('div'); breuk.className = 'nd-break';
+  nav.prepend(burger, merk);
+  const eersteTab = [...nav.children].find(el => el.matches('a:not(.nd-merk), .nav-dropdown'));
+  if (eersteTab) eersteTab.before(breuk); else nav.appendChild(breuk);
 
-  const scrim = document.createElement('div'); scrim.className = 'nd-scrim';
-  if (vast) {
-    side.classList.add('nd-drawer');
-    body.append(side, scrim);
-  } else {
-    const shell = document.createElement('div'); shell.className = 'nd-shell';
-    const content = document.createElement('div'); content.className = 'nd-content';
-    let n = nav.nextSibling;
-    while (n) {
-      const next = n.nextSibling;
-      if (n.nodeType === 1 && n.tagName === 'FOOTER') break;
-      content.appendChild(n);
-      n = next;
-    }
-    shell.append(side, content);
-    nav.after(shell);
-    body.appendChild(scrim);
-  }
-
-  // Voorbeeld/handmatige footer voor pagina's zonder eigen footer is niet nodig; bestaande footer wordt alleen herkleurd.
-  document.addEventListener('click', e => { if (e.target && e.target.id === 'bevindingModalOverlay' && document.body.classList.contains('nd')) e.target.remove(); });
   const klein = () => window.matchMedia('(max-width: 900px)').matches;
-  if (!klein() && !vast) { try { if (localStorage.getItem('nd_collapsed') === '1') body.classList.add('nd-collapsed'); } catch (e) {} }
-  burger.addEventListener('click', () => {
-    if (vast) { side.style.top = Math.ceil(nav.getBoundingClientRect().bottom) + 'px'; scrim.style.top = side.style.top; body.classList.toggle('nd-open'); }
-    else if (klein()) body.classList.toggle('nd-open');
-    else { const c = body.classList.toggle('nd-collapsed'); try { localStorage.setItem('nd_collapsed', c ? '1' : '0'); } catch (e) {} }
-  });
-  scrim.addEventListener('click', () => body.classList.remove('nd-open'));
-  ndBouwZoekveld(nav, burger);
+  burger.addEventListener('click', () => { body.classList.toggle('nd-open'); ndMeetBalk(); });
+  nav.addEventListener('click', e => { if (klein() && e.target.closest('a[href]')) body.classList.remove('nd-open'); });
+  window.addEventListener('resize', ndMeetBalk);
+
+  document.addEventListener('click', e => { if (e.target && e.target.id === 'bevindingModalOverlay' && document.body.classList.contains('nd')) e.target.remove(); });
+  ndBouwZoekveld(nav, merk);
   ndBouwTekstgrootte(nav);
-  document.dispatchEvent(new Event('nd-balk'));
+  ndMeetBalk();
   if (window._ndKeuzeData) ndBouwKetentestKeuze(window._ndKeuzeData.all, window._ndKeuzeData.active);
+}
+
+// Hoogte van de (plakkende) menubalk bijhouden, zodat vaste onderdelen er netjes onder blijven.
+function ndMeetBalk() {
+  const nav = document.querySelector('.topnav.nd-topbar');
+  if (!nav) return;
+  const h = Math.ceil(nav.getBoundingClientRect().height);
+  if (h) document.body.style.setProperty('--nd-bar', h + 'px');
+  document.dispatchEvent(new Event('nd-balk'));
 }
 
 
@@ -1091,6 +1077,7 @@ function ndZetTekst(n) {
   n = Math.max(0, Math.min(2, n | 0));
   document.body.style.setProperty('--nd-z', document.body.classList.contains('nd-lite') ? 1 : ND_TEKST_SCHAAL[n]);
   try { localStorage.setItem('nd_tekst', String(n)); } catch (e) {}
+  setTimeout(() => { try { ndMeetBalk(); } catch (e) {} }, 0);
   document.querySelectorAll('.nd-tekst button').forEach((b, i) => b.setAttribute('aria-pressed', i === n ? 'true' : 'false'));
 }
 function ndBouwTekstgrootte(nav) {
