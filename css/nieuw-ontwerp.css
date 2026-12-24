@@ -87,13 +87,7 @@ body.nd #totalStats{display:none}
 @media (max-width:900px){.nd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Testscenario's: lijst links, gekozen scenario rechts, stappenlijn */
-body.nd .sc-row-list{display:grid;grid-template-columns:330px minmax(0,1fr);column-gap:16px;row-gap:6px;align-items:start}
-body.nd .sc-row-list>.sc-row{grid-column:1;grid-template-columns:64px minmax(0,1fr) auto;column-gap:8px;row-gap:5px;padding:9px 12px;border-radius:8px}
-body.nd .sc-row .sc-row-flow,body.nd .sc-row .sc-row-pills{display:none}
-body.nd .sc-row .sc-row-bar-wrap,body.nd .sc-row .tile-counts{grid-column:1/-1}
-body.nd .sc-row-list>[id^="detail-panel-"]{grid-column:2;grid-row:1/span 500;position:sticky;top:52px;max-height:calc(100vh - 64px);overflow-y:auto !important;overflow-x:hidden !important;overscroll-behavior:contain;border-radius:8px !important}
-body.nd .sc-row-list:not(:has([id^="detail-panel-"]))::after{content:"Kies links een scenario om de stappen te zien.";grid-column:2;grid-row:1;border:1px dashed #c9d1c9;border-radius:8px;padding:40px 16px;text-align:center;color:#5b645b;background:#fff}
-@media (max-width:900px){body.nd .sc-row-list{grid-template-columns:1fr}body.nd .sc-row-list>.sc-row,body.nd .sc-row-list>[id^="detail-panel-"]{grid-column:1;grid-row:auto;position:static;max-height:none}}
+body.nd .sc-row-list>[id^="detail-panel-"]{border-radius:8px !important;margin:2px 0 10px}
 
 body.nd .activities-table-wrap{border:0 !important;border-radius:0 !important;overflow:visible !important}
 body.nd .activity-header{display:none}
@@ -213,7 +207,6 @@ body.nd .btn-primary:focus-visible,body.nd a:focus-visible,body.nd button:focus-
 
 /* Tekstgrootte (A / A+ / A++): schaalt de pagina-inhoud, de pop-ups en het menu. */
 body.nd .page-wrap,body.nd .modal{zoom:var(--nd-z)}
-body.nd .sc-row-list>[id^="detail-panel-"]{max-height:calc((100vh - var(--nd-bar) - 16px) / var(--nd-z));top:calc((var(--nd-bar) + 8px) / var(--nd-z))}
 .nd-bkol-lijst{max-height:calc(68vh / var(--nd-z))}
 body.nd #bevindingModalOverlay>.modal{height:calc(100vh / var(--nd-z)) !important}
 .nd-tekst{display:flex;align-items:center;gap:2px;flex:none;background:rgba(0,0,0,.26);border-radius:2px;padding:2px}
