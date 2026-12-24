@@ -91,7 +91,7 @@ body.nd .sc-row-list{display:grid;grid-template-columns:330px minmax(0,1fr);colu
 body.nd .sc-row-list>.sc-row{grid-column:1;grid-template-columns:64px minmax(0,1fr) auto;column-gap:8px;row-gap:5px;padding:9px 12px;border-radius:8px}
 body.nd .sc-row .sc-row-flow,body.nd .sc-row .sc-row-pills{display:none}
 body.nd .sc-row .sc-row-bar-wrap,body.nd .sc-row .tile-counts{grid-column:1/-1}
-body.nd .sc-row-list>[id^="detail-panel-"]{grid-column:2;grid-row:1/span 500;position:sticky;top:52px;max-height:calc(100vh - 64px);overflow:auto;border-radius:8px !important}
+body.nd .sc-row-list>[id^="detail-panel-"]{grid-column:2;grid-row:1/span 500;position:sticky;top:52px;max-height:calc(100vh - 64px);overflow-y:auto !important;overflow-x:hidden !important;overscroll-behavior:contain;border-radius:8px !important}
 body.nd .sc-row-list:not(:has([id^="detail-panel-"]))::after{content:"Kies links een scenario om de stappen te zien.";grid-column:2;grid-row:1;border:1px dashed #c9d1c9;border-radius:8px;padding:40px 16px;text-align:center;color:#5b645b;background:#fff}
 @media (max-width:900px){body.nd .sc-row-list{grid-template-columns:1fr}body.nd .sc-row-list>.sc-row,body.nd .sc-row-list>[id^="detail-panel-"]{grid-column:1;grid-row:auto;position:static;max-height:none}}
 
