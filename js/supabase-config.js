@@ -1021,7 +1021,7 @@ function _ndPasToe() {
   body.classList.add('nd');
   if (!document.getElementById('nd-css')) {
     const l = document.createElement('link');
-    l.id = 'nd-css'; l.rel = 'stylesheet'; l.href = 'css/nieuw-ontwerp.css?v=10';
+    l.id = 'nd-css'; l.rel = 'stylesheet'; l.href = 'css/nieuw-ontwerp.css?v=11';
     document.head.appendChild(l);
     const f = document.createElement('link');
     f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap';
