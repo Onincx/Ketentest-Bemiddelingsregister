@@ -1187,3 +1187,29 @@ function ontwerpSynchroniseer(ketentest, alle) {
 }
 // Meteen toepassen op basis van de onthouden stand, om flitsen te voorkomen.
 try { if (ontwerpGecachedAan() || ontwerpVoorbeeldActief()) ontwerpToepassen(); } catch (e) {}
+
+// ---- Notificaties herkennen in activiteitteksten ----
+// Bouwt een regex voor één notificatienaam, hoofdletter- en spatie/underscore-
+// ongevoelig. Een naam die toevallig als deel in een LANGERE notificatienaam
+// voorkomt (bijv. 'Verwijderde Bemiddelingspecificatie Zorgkantoor' in
+// 'Informatieve Verwijderde Bemiddelingspecificatie Zorgkantoor') wordt NIET
+// herkend wanneer hij daar deel van uitmaakt.
+function ntfBuildPattern(naam, alleNamen) {
+  const norm = s => String(s || '').toLowerCase().replace(/[_\s]+/g, ' ').trim();
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[_\s]+/g, '[_\\s]+');
+  const n = norm(naam);
+  const voor = [], na = [];
+  (alleNamen || []).forEach(x => {
+    const m = norm(typeof x === 'string' ? x : x.naam);
+    if (m.length <= n.length) return;
+    const i = m.indexOf(n);
+    if (i < 0) return;
+    const pre = m.slice(0, i), post = m.slice(i + n.length);
+    if (pre) voor.push(esc(pre));
+    if (post) na.push(esc(post));
+  });
+  let src = esc(String(naam).trim());
+  if (voor.length) src = '(?<!(?:' + voor.join('|') + '))' + src;
+  if (na.length) src = src + '(?!(?:' + na.join('|') + '))';
+  return new RegExp(src, 'gi');
+}
