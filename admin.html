@@ -1954,7 +1954,42 @@
     // activiteit waarin een notificatie voorkomt), welke notificaties dat
     // zijn en in welke scenario's — het omgekeerde van de 'per
     // notificatie'-weergave hierboven.
-    function renderNotificationsPerOrg() {
+    // Haalt de resultaten (ok/nok/open) op voor de opgegeven activiteiten.
+    async function haalActiviteitResultaten(actIds) {
+      const map = {};
+      for (let i = 0; i < actIds.length; i += 100) {
+        const { data, error } = await sb.from('activity_results').select('activity_id, result').in('activity_id', actIds.slice(i, i + 100));
+        if (error) { console.error('haalActiviteitResultaten error:', error); continue; }
+        (data || []).forEach(r => { map[r.activity_id] = r.result; });
+      }
+      return map;
+    }
+
+    // Scenario-badges met status van één organisatie: groen = alle betrokken
+    // activiteiten (waarin de organisatie verantwoordelijk of acceptant is
+    // voor deze notificatie) staan op OK, oranje = nog niet (alles) op OK.
+    function scenarioBadgesMetStatus(acts, resMap) {
+      if (!acts.length) return '<span style="font-size:12px; color:#9ca3af; font-style:italic;">Niet in een scenario</span>';
+      const perScenario = new Map();
+      acts.forEach(a => { (perScenario.get(a.scenario_id) || perScenario.set(a.scenario_id, []).get(a.scenario_id)).push(a); });
+      const lijst = scenarios.filter(s => perScenario.has(s.id));
+      if (notifToonModus === 'flows') return renderScenarioOfFlowBadges(lijst, null);
+      return lijst.map(s => {
+        const as = perScenario.get(s.id);
+        const ok = as.filter(a => resMap[a.id] === 'ok').length;
+        const klaar = ok === as.length;
+        const st = klaar ? { bg: '#dcfce7', bd: '#16a34a', fg: '#166534', t: 'afgerond (OK)' } : { bg: '#ffedd5', bd: '#f97316', fg: '#9a3412', t: ok ? `deels OK (${ok}/${as.length})` : 'nog niet OK' };
+        return `<a href="app.html?scenario=${s.id}" target="_blank" style="display:inline-block; background:${st.bg}; border:1px solid ${st.bd}; border-radius:4px; padding:1px 7px; font-size:11px; font-weight:600; color:${st.fg}; text-decoration:none;" title="${s.code} \u2013 ${st.t}">${s.code}</a>`;
+      }).join('');
+    }
+
+    // Toont, per organisatie, ALLE notificaties van de gekozen doelgroep
+    // (ook als de organisatie ze in geen enkel scenario verstuurt of
+    // ontvangt). Bij zorgkantoren wordt onderscheid gemaakt tussen
+    // 'Verzendt' (organisatie is verantwoordelijke van de activiteit) en
+    // 'Ontvangt' (organisatie is acceptant). Scenario's zijn groen (afgerond)
+    // of oranje (nog niet OK) op basis van de activiteiten van die organisatie.
+    async function renderNotificationsPerOrg() {
       const wrap = document.getElementById('notificationsOverview');
       if (!wrap) return;
 
@@ -1970,9 +2005,6 @@
       }
 
       const gebruik = verzamelNotificatieGebruik(notifsVoorDoelgroep);
-
-      // Verzamel alle organisaties die ergens verantwoordelijk zijn voor
-      // minstens 1 van deze notificaties.
       const orgIdsMetGebruik = [...new Set(gebruik.flatMap(g => g.verantwoordelijkeOrgIds))];
       const relevantOrgs = orgs.filter(o => orgIdsMetGebruik.includes(o.id)).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -1981,46 +2013,49 @@
         return;
       }
 
+      const token = (renderNotificationsPerOrg._t = (renderNotificationsPerOrg._t || 0) + 1);
+      wrap.innerHTML = '<div class="empty-state"><p>Laden\u2026</p></div>';
+      const actIds = [...new Set(gebruik.flatMap(g => g.matchendeActiviteiten.map(a => a.id)))];
+      const resMap = await haalActiviteitResultaten(actIds);
+      if (token !== renderNotificationsPerOrg._t) return; // nieuwere render is gestart
+
       const typeLabels = { nieuw: 'Nieuw', gewijzigd: 'Gewijzigd', informatief: 'Informatief', verwijderd: 'Verwijderd' };
+      const splits = notifDoelgroep.usage === 'zorgkantoor';
+      const th = t => `<th style="text-align:left; padding:10px 14px; border-bottom:1px solid var(--border); background:var(--surface); font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em;">${t}</th>`;
+      const td = h => `<td style="padding:11px 14px; border-bottom:1px solid var(--border); vertical-align:top;">${h}</td>`;
+      const kolomTitel = notifToonModus === 'flows' ? 'Flows' : "Scenario's";
 
-      wrap.innerHTML = relevantOrgs.map(org => {
+      const legenda = `<div style="display:flex; gap:14px; align-items:center; font-size:12px; color:var(--text-muted); margin-bottom:14px;">
+        <span><span style="display:inline-block; width:12px; height:12px; background:#dcfce7; border:1px solid #16a34a; border-radius:3px; vertical-align:-2px;"></span> afgerond (activiteit(en) van de organisatie op OK)</span>
+        <span><span style="display:inline-block; width:12px; height:12px; background:#ffedd5; border:1px solid #f97316; border-radius:3px; vertical-align:-2px;"></span> nog niet (alles) op OK</span>
+      </div>`;
+
+      wrap.innerHTML = legenda + relevantOrgs.map(org => {
         const k = getOrgKleur(org.id, orgs);
-        const rijenVoorOrg = gebruik
-          .filter(g => g.verantwoordelijkeOrgIds.includes(org.id))
-          .map(g => ({
-            notificatie: g.notificatie,
-            matchingScenarios: scenarios.filter(s => g.matchendeActiviteiten.some(a => a.scenario_id === s.id && (a.organisation_id === org.id || a.acceptant_org_id === org.id))),
-          }));
-
+        const rijen = gebruik.map(g => {
+          const alle = g.matchendeActiviteiten;
+          const verz = alle.filter(a => a.organisation_id === org.id);
+          const ontv = alle.filter(a => a.acceptant_org_id === org.id);
+          const beide = alle.filter(a => a.organisation_id === org.id || a.acceptant_org_id === org.id);
+          return { n: g.notificatie, verz, ontv, beide };
+        });
         return `<div style="margin-bottom:24px;">
           <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">
             <span style="display:inline-block; background:${k.bg}; color:${k.fg}; border-radius:99px; padding:3px 14px; font-size:12px; font-weight:700;">${org.name}</span>
-            <span style="font-size:13px; color:var(--text-muted);">${rijenVoorOrg.length} notificatie${rijenVoorOrg.length !== 1 ? 's' : ''}</span>
+            <span style="font-size:13px; color:var(--text-muted);">${rijen.length} notificatie${rijen.length !== 1 ? 's' : ''}</span>
           </div>
           <div class="card" style="padding:0; overflow:hidden;">
             <table style="width:100%; border-collapse:collapse; font-size:13px;">
-              <thead>
-                <tr>
-                  <th style="text-align:left; padding:10px 14px; border-bottom:1px solid var(--border); background:var(--surface); font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em;">Notificatie</th>
-                  <th style="text-align:left; padding:10px 14px; border-bottom:1px solid var(--border); background:var(--surface); font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em;">Type</th>
-                  <th style="text-align:left; padding:10px 14px; border-bottom:1px solid var(--border); background:var(--surface); font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em;">${notifToonModus === "flows" ? "Flows" : "Scenario's"}</th>
-                </tr>
-              </thead>
+              <thead><tr>${th('Notificatie')}${th('Type')}${splits ? th('Verzendt \u2013 ' + kolomTitel) + th('Ontvangt \u2013 ' + kolomTitel) : th(kolomTitel)}</tr></thead>
               <tbody>
-                ${rijenVoorOrg.map(({ notificatie: n, matchingScenarios }) => {
-                  const c = NOTIF_COLORS[n.type];
+                ${rijen.map(r => {
+                  const c = NOTIF_COLORS[r.n.type];
                   return `<tr>
-                    <td style="padding:11px 14px; border-bottom:1px solid var(--border);">
-                      <strong style="color:${c.color};">${n.naam}</strong>
-                    </td>
-                    <td style="padding:11px 14px; border-bottom:1px solid var(--border);">
-                      <span style="background:${c.bg}; color:${c.color}; border:1px solid ${c.border}; border-radius:99px; padding:2px 10px; font-size:11px; font-weight:700;">${typeLabels[n.type]}</span>
-                    </td>
-                    <td style="padding:11px 14px; border-bottom:1px solid var(--border);">
-                      <div style="display:flex; flex-wrap:wrap; gap:4px;">
-                        ${renderScenarioOfFlowBadges(matchingScenarios, org.id)}
-                      </div>
-                    </td>
+                    ${td(`<strong style="color:${c.color};">${r.n.naam}</strong>`)}
+                    ${td(`<span style="background:${c.bg}; color:${c.color}; border:1px solid ${c.border}; border-radius:99px; padding:2px 10px; font-size:11px; font-weight:700;">${typeLabels[r.n.type]}</span>`)}
+                    ${splits
+                      ? td(`<div style="display:flex; flex-wrap:wrap; gap:4px;">${scenarioBadgesMetStatus(r.verz, resMap)}</div>`) + td(`<div style="display:flex; flex-wrap:wrap; gap:4px;">${scenarioBadgesMetStatus(r.ontv, resMap)}</div>`)
+                      : td(`<div style="display:flex; flex-wrap:wrap; gap:4px;">${scenarioBadgesMetStatus(r.beide, resMap)}</div>`)}
                   </tr>`;
                 }).join('')}
               </tbody>
