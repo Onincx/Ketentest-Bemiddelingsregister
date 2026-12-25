@@ -311,7 +311,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="js/supabase-config.js?v=54"></script>
+  <script src="js/supabase-config.js?v=55"></script>
   <script>
     let currentUser = null, currentProfile = null, myOrgId = null, isCurrentAdmin = false;
     let scenarios = [], activities = [], flows = [], flowNodes = [], participation = [], orgs = [];
@@ -322,10 +322,7 @@
     // Identiek aan de implementatie in admin.html/app.html, zodat herkenning
     // overal consistent werkt.
     function buildPattern(naam) {
-      const escaped = naam
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        .replace(/[_\s]+/g, '[_\\s]+');
-      return new RegExp(escaped, 'gi');
+      return ntfBuildPattern(naam, NOTIFICATIES);
     }
 
     async function loadNotificationDefs() {

@@ -1431,7 +1431,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
-  <script src="js/supabase-config.js?v=54"></script>
+  <script src="js/supabase-config.js?v=55"></script>
   <script>
     function esc(s) { return (s == null ? '' : String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
 
@@ -1709,10 +1709,7 @@
     // Werkt ongeacht of de beheerder de naam met spaties of underscores invoerde,
     // en ongeacht welke variant in de activiteitstekst zelf wordt gebruikt.
     function buildPattern(naam) {
-      const escaped = naam
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        .replace(/[_\s]+/g, '[_\\s]+');
-      return new RegExp(escaped, 'gi');
+      return ntfBuildPattern(naam, NOTIFICATIES);
     }
 
     // Highlight een tekst door notificaties te markeren

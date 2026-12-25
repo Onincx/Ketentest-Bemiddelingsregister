@@ -334,17 +334,14 @@
   <div class="connect-hint" id="connectHint">🔗 Klik nu op het doelscenario</div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="js/supabase-config.js?v=54"></script>
+  <script src="js/supabase-config.js?v=55"></script>
   <script>
     let currentUser, currentProfile, effectiefOrgId = null;
     let scenarios = [], activities = [], results = [], orgs = {};
     let NOTIFICATIES = [];
 
     function buildPattern(naam) {
-      const escaped = naam
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        .replace(/[_\s]+/g, '[_\\s]+');
-      return new RegExp(escaped, 'gi');
+      return ntfBuildPattern(naam, NOTIFICATIES);
     }
 
     async function loadNotificationDefs() {
