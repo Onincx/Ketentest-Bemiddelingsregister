@@ -341,7 +341,24 @@
     let NOTIFICATIES = [];
 
     function buildPattern(naam) {
-      return ntfBuildPattern(naam, NOTIFICATIES);
+      // Een naam die deel is van een LANGERE notificatienaam (bijv. 'Verwijderde …'
+      // in 'Informatieve Verwijderde …') telt daar niet als treffer.
+      const norm = s => String(s || '').toLowerCase().replace(/[_\s]+/g, ' ').trim();
+      const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[_\s]+/g, '[_\\s]+');
+      const n = norm(naam), voor = [], na = [];
+      (NOTIFICATIES || []).forEach(x => {
+        const m = norm(x.naam);
+        if (m.length <= n.length) return;
+        const i = m.indexOf(n);
+        if (i < 0) return;
+        const pre = m.slice(0, i), post = m.slice(i + n.length);
+        if (pre) voor.push(esc(pre));
+        if (post) na.push(esc(post));
+      });
+      let src = esc(String(naam).trim());
+      if (voor.length) src = '(?<!(?:' + voor.join('|') + '))' + src;
+      if (na.length) src = src + '(?!(?:' + na.join('|') + '))';
+      return new RegExp(src, 'gi');
     }
 
     async function loadNotificationDefs() {
