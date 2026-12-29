@@ -371,14 +371,11 @@
     function planningBlokHtml(scId) {
       const p = planningInfoVoor(scId); if (!p) return '';
       const [bg, fg] = PLAN_STATUS_KLEUR[p.status];
-      const vw = p.voorwaarde ? `${p.voorwaarde} ${p.gereedOp ? '<span style="background:#bbf7d0;color:#166534;border-radius:4px;padding:0 6px;font-size:11px;font-weight:600;">bevestigd</span>' : '<span style="background:#fde68a;color:#92400e;border-radius:4px;padding:0 6px;font-size:11px;font-weight:600;">nog niet bevestigd</span>'}`
-        : (p.volgtOp && planCtx.rijen[p.volgtOp] ? 'Voorgaand scenario in de flow afgerond' : '');
-      return `<div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; margin:10px 0 4px; padding:8px 12px; background:#f8faf8; border:1px solid var(--border); border-radius:var(--radius); font-size:12.5px;">
+      return `<div style="display:flex; align-items:center; gap:4px 12px; margin:8px 0 2px; padding:3px 10px; background:#f8faf8; border:1px solid var(--border); border-radius:var(--radius); font-size:12px; line-height:1.4;">
         <span style="font-weight:700;">📅 Planning</span>
-        <span><b>${p.bereik}</b> (${p.duur} dagdeel${p.duur > 1 ? 'en' : ''})</span>
-        <span style="background:${bg}; color:${fg}; border-radius:4px; padding:0 8px; font-size:11.5px; font-weight:600;">${PLAN_STATUS_TXT[p.status]}</span>
-        ${vw ? `<span style="color:var(--text-muted);">Voorwaarde vooraf: ${vw}</span>` : ''}
-        <a href="planning.html?scenario=${scId}" style="margin-left:auto; font-size:12px;">Bekijk in planning →</a>
+        <span style="white-space:nowrap;"><b>${p.bereik}</b></span>
+        <span style="background:${bg}; color:${fg}; border-radius:4px; padding:0 7px; font-size:11px; font-weight:600; white-space:nowrap;">${PLAN_STATUS_TXT[p.status]}</span>
+        <a href="planning.html?scenario=${scId}" style="margin-left:auto; font-size:12px; white-space:nowrap;">Bekijk in planning →</a>
       </div>`;
     }
 

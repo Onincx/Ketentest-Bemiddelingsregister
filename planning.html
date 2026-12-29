@@ -204,7 +204,12 @@
     }
     function fmtDatumKort(dt) { return DAGNAMEN[dt.getDay()] + ' ' + dt.getDate() + ' ' + MAANDEN[dt.getMonth()]; }
     function fmtSlot(idx) { const s = slotNaarDatum(idx); return fmtDatumKort(s.dt) + ' ' + (s.dagdeel === 0 ? 'ochtend' : 'middag'); }
-    function fmtBereik(p) { return p.duur > 1 ? fmtSlot(p.s0) + ' t/m ' + fmtSlot(p.s1) : fmtSlot(p.s0); }
+    function fmtBereik(p) {
+      if (p.duur <= 1) return fmtSlot(p.s0);
+      const a = slotNaarDatum(p.s0), b = slotNaarDatum(p.s1);
+      if (isoDatum(a.dt) === isoDatum(b.dt)) return fmtDatumKort(a.dt) + (a.dagdeel === 0 && b.dagdeel === 1 ? ' hele dag' : '');
+      return fmtSlot(p.s0) + ' – ' + fmtSlot(p.s1);
+    }
     function fmtDatumLang(dt) { return DAGNAMEN[dt.getDay()] + ' ' + dt.getDate() + ' ' + MAANDEN[dt.getMonth()] + ' ' + dt.getFullYear(); }
 
     function berekenNu() {
@@ -302,7 +307,11 @@
         const nok = acts.filter(a => results[a.id] === 'nok').length;
         const begonnen = acts.filter(a => results[a.id] && results[a.id] !== 'open').length;
         const flow = flowVanSc[sc.id];
-        P[sc.id] = { id: sc.id, code: sc.code, kort: sc.code.replace(/^SC/, ''), titel: sc.title, pl, s0, s1: s0 + duur - 1, duur, orgIds, totaal, klaar, nok, begonnen, flow, volgtOp: pl.volgt_op_scenario_id, voorwaarde: pl.voorwaarde, gereedOp: pl.voorwaarde_gereed_op };
+        // Indicatiebesluit: de activiteiten van CIZ in dit (start)scenario. Staan ze op OK, dan is het besluit beschikbaar voor de testende partijen.
+        const cizActs = acts.filter(a => isCIZ(orgById(a.organisation_id)));
+        const cizTotaal = cizActs.length;
+        const cizKlaar = cizActs.filter(a => ['ok', 'skip'].includes(results[a.id])).length;
+        P[sc.id] = { id: sc.id, code: sc.code, kort: sc.code.replace(/^SC/, ''), titel: sc.title, pl, s0, s1: s0 + duur - 1, duur, orgIds, totaal, klaar, nok, begonnen, flow, volgtOp: pl.volgt_op_scenario_id, cizTotaal, cizKlaar };
       });
       Object.values(P).forEach(p => { p.status = bepaalStatus(p); });
       const maxIdx = Math.max(...Object.values(P).map(p => p.s1), 0);
@@ -319,6 +328,11 @@
     }
     const STATUS_TXT = { afgerond: 'afgerond', bezig: 'bezig', nu: 'aan de beurt', achter: 'loopt achter', gepland: 'gepland' };
 
+    // Status van het indicatiebesluit (CIZ-activiteiten van het scenario op OK), als HTML; leeg als het scenario geen CIZ-activiteit heeft.
+    function cizChip(p) {
+      if (!p.cizTotaal) return '';
+      return p.cizKlaar === p.cizTotaal ? '<span class="pl-chip st-afgerond">Indicatiebesluit CIZ beschikbaar</span>' : '<span class="pl-chip st-nu">Indicatiebesluit CIZ nog niet beschikbaar</span>';
+    }
     function partijenNamen(p) { return p.orgIds.map(id => orgById(id)?.name || '?'); }
     function volgordePartijen() {
       const tel = {};
@@ -414,16 +428,16 @@
         }
         h += '</tr>';
       });
-      // CIZ-rij: moment waarop de indicatiebesluiten er moeten zijn (startmoment van het scenario)
-      const cizPer = {}; Object.values(P).forEach(p => { if (p.voorwaarde && /ciz/i.test(p.voorwaarde)) (cizPer[p.s0] = cizPer[p.s0] || []).push(p); });
+      // CIZ-rij: moment waarop de indicatiebesluiten er moeten zijn (startmoment van het scenario); groen zodra de CIZ-activiteiten op OK staan
+      const cizPer = {}; Object.values(P).forEach(p => { if (p.cizTotaal > 0) (cizPer[p.s0] = cizPer[p.s0] || []).push(p); });
       if (Object.keys(cizPer).length) {
         h += '<tr><td class="pn">CIZ</td>';
         for (let t = 0; t < TOT; t++) {
           const klasse = ((t % 10) >= 8 ? 'vr ' : '') + (t === nuCol ? 'nu' : '');
           const c = cizPer[t];
           if (!c) { h += `<td class="${klasse}"></td>`; continue; }
-          const alleGereed = c.every(p => p.gereedOp);
-          h += `<td class="pl-blok ${klasse}" style="background:${alleGereed ? '#bbf7d0' : '#fed7aa'};color:${alleGereed ? '#166534' : '#7c2d12'};font-size:9.5px;line-height:1.1;" title="Indicatiebesluiten nodig voor: ${esc(c.map(p => p.code).join(', '))}" onclick="openModal('${c[0].id}')">${c.map(p => esc(p.kort.split('-')[1])).join('<br>')}</td>`;
+          const alleGereed = c.every(p => p.cizKlaar === p.cizTotaal);
+          h += `<td class="pl-blok ${klasse}" style="background:${alleGereed ? '#bbf7d0' : '#fed7aa'};color:${alleGereed ? '#166534' : '#7c2d12'};font-size:9.5px;line-height:1.1;" title="Indicatiebesluit CIZ voor: ${esc(c.map(p => p.code).join(', '))} — ${alleGereed ? 'beschikbaar' : 'nog niet beschikbaar'}" onclick="openModal('${c[0].id}')">${c.map(p => esc(p.kort.split('-')[1])).join('<br>')}</td>`;
         }
         h += '</tr>';
       }
@@ -440,7 +454,7 @@
       }
       h += '</tbody></table>';
       h += `<div class="pl-leg">${['afgerond','bezig','nu','achter','gepland'].map(s => `<span class="pl-chip st-${s}">${STATUS_TXT[s]}</span>`).join('')}
-        <span class="pl-chip" style="background:#fed7aa;color:#7c2d12;">CIZ: besluiten nodig</span>
+        <span class="pl-chip" style="background:#fed7aa;color:#7c2d12;">CIZ: indicatiebesluit nodig</span><span class="pl-chip" style="background:#bbf7d0;color:#166534;">CIZ: beschikbaar</span>
         <span class="pl-chip" style="background:repeating-linear-gradient(45deg,#e5e7eb,#e5e7eb 3px,#fff 3px,#fff 6px);color:#374151;">vrijdag: reserve</span>
         <span class="pl-chip" style="border-left:3px solid #f5a623;background:#fff;color:#374151;">vandaag</span></div>
         <p class="pl-note">De cijfers in de blokken zijn de scenario's (SC2-xxx zonder voorvoegsel). Klik op een blok voor details. Bij Care-Expert staat het aantal scenario's per dagdeel waaraan Care-Expert deelneemt. Een rood omlijnd blok betekent dat een partij op dat moment meerdere scenario's heeft.</p>`;
@@ -449,11 +463,11 @@
 
     function renderLijst() {
       const rijen = Object.values(P).filter(passendFilter).sort((a, b) => a.s0 - b.s0 || a.code.localeCompare(b.code));
-      let h = '<table class="pl-lijst"><thead><tr><th>Wanneer</th><th>Scenario</th><th>Flow</th><th>Betrokken partijen</th><th>Voorwaarde vooraf</th><th>Dagdelen</th><th>Voortgang</th><th>Status</th></tr></thead><tbody>';
+      let h = '<table class="pl-lijst"><thead><tr><th>Wanneer</th><th>Scenario</th><th>Flow</th><th>Betrokken partijen</th><th>Vooraf</th><th>Dagdelen</th><th>Voortgang</th><th>Status</th></tr></thead><tbody>';
       rijen.forEach(p => {
         const namen = partijenNamen(p);
-        const orgs_h = namen.map((n, i) => `<span class="pl-org${i === 0 ? ' verantw' : ''}">${esc(n)}</span>`).join('') + (p.voorwaarde && /ciz/i.test(p.voorwaarde) ? '<span class="pl-org ciz">CIZ (vooraf)</span>' : '');
-        const vw = p.voorwaarde ? esc(p.voorwaarde) + (p.gereedOp ? ' <span class="pl-chip st-afgerond">bevestigd</span>' : '') : (p.volgtOp && P[p.volgtOp] ? 'Voorgaand scenario (' + esc(P[p.volgtOp].code) + ') afgerond' : '–');
+        const orgs_h = namen.map((n, i) => `<span class="pl-org${i === 0 ? ' verantw' : ''}">${esc(n)}</span>`).join('');
+        const vw = p.cizTotaal ? cizChip(p) : (p.volgtOp && P[p.volgtOp] ? 'Voorgaand scenario (' + esc(P[p.volgtOp].code) + ') afgerond' : '–');
         h += `<tr class="klik" onclick="openModal('${p.id}')"><td><b>${fmtBereik(p)}</b></td><td><b>${esc(p.code)}</b><div style="font-size:12px;color:var(--text-muted);">${esc(p.titel)}</div></td><td>${p.flow ? esc(flowLabel(p.flow)) : ''}</td><td>${orgs_h}</td><td>${vw}</td><td>${p.duur}</td><td>${p.totaal ? p.klaar + ' van ' + p.totaal + ' activiteiten' : '–'}${p.nok ? ' <span class="pl-chip st-achter">' + p.nok + ' NOK</span>' : ''}</td><td><span class="pl-chip st-${p.status}">${STATUS_TXT[p.status]}</span></td></tr>`;
       });
       if (!rijen.length) h += '<tr><td colspan="8" style="color:var(--text-muted);padding:14px;">Geen scenario\'s voor deze selectie.</td></tr>';
@@ -481,7 +495,7 @@
       let ics = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Ketentestmonitor//Planning//NL\r\nCALSCALE:GREGORIAN\r\n';
       rijen.forEach(p => {
         const a = slotNaarDatum(p.s0), b = slotNaarDatum(p.s1);
-        const beschrijving = 'Partijen: ' + partijenNamen(p).join(', ') + (p.voorwaarde ? '\nVoorwaarde vooraf: ' + p.voorwaarde : '') + '\nPlanning: ' + window.location.origin + window.location.pathname.replace(/[^/]*$/, '') + 'planning.html?scenario=' + p.id;
+        const beschrijving = 'Partijen: ' + partijenNamen(p).join(', ') + (p.cizTotaal ? '\nIndicatiebesluit CIZ nodig vooraf' : '') + '\nPlanning: ' + window.location.origin + window.location.pathname.replace(/[^/]*$/, '') + 'planning.html?scenario=' + p.id;
         ics += 'BEGIN:VEVENT\r\nUID:' + p.id + '@ketentestmonitor\r\nDTSTAMP:' + nu + '\r\n'
           + 'DTSTART:' + f(a.dt, a.dagdeel === 0 ? 8 : 13, a.dagdeel === 0 ? 30 : 0) + '\r\n'
           + 'DTEND:' + f(b.dt, b.dagdeel === 0 ? 12 : 17, b.dagdeel === 0 ? 30 : 0) + '\r\n'
@@ -506,7 +520,7 @@
         <tr><td>Gepland</td><td><b>${fmtBereik(p)}</b> (${p.duur} dagdeel${p.duur > 1 ? 'en' : ''})</td></tr>
         <tr><td>Status</td><td><span class="pl-chip st-${p.status}">${STATUS_TXT[p.status]}</span> &nbsp; ${p.totaal ? p.klaar + ' van ' + p.totaal + ' activiteiten afgerond' : 'geen activiteiten'}${p.nok ? ' · <b style="color:#991b1b;">' + p.nok + ' NOK</b>' : ''}</td></tr>
         <tr><td>Betrokken partijen</td><td>${namen.map((n, i) => `<span class="pl-org${i === 0 ? ' verantw' : ''}">${esc(n)}</span>`).join('')}</td></tr>
-        <tr><td>Voorwaarde vooraf</td><td>${p.voorwaarde ? esc(p.voorwaarde) + (p.gereedOp ? ' &nbsp;<span class="pl-chip st-afgerond">bevestigd op ' + new Date(p.gereedOp).toLocaleDateString('nl-NL') + '</span>' : ' &nbsp;<span class="pl-chip st-nu">nog niet bevestigd</span>') : (p.volgtOp && P[p.volgtOp] ? 'Voorgaand scenario ' + esc(P[p.volgtOp].code) + ' afgerond' : 'Geen')}</td></tr>
+        <tr><td>Vooraf</td><td>${p.cizTotaal ? cizChip(p) : (p.volgtOp && P[p.volgtOp] ? 'Voorgaand scenario ' + esc(P[p.volgtOp].code) + ' afgerond' : 'Geen')}</td></tr>
         </table>
         <div style="margin-top:10px;"><a class="btn btn-outline btn-sm" href="app.html?scenario=${p.id}">Open scenario</a></div>`;
       if (isBeheerder) {
@@ -519,8 +533,7 @@
           </div>
           <label>Reden van de wijziging</label><input class="wide" id="plReden" placeholder="Bijv. onderling afgesproken door betrokken partijen">
           <div id="plControle"></div>
-          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="plOpslaan" onclick="slaPlanningOp()">Wijzigen (ook bij waarschuwing)</button>
-          ${p.voorwaarde ? `<button class="btn btn-outline btn-sm" onclick="zetVoorwaarde(${p.gereedOp ? 'false' : 'true'})">${p.gereedOp ? 'Bevestiging voorwaarde intrekken' : 'Voorwaarde bevestigen (besluiten aangeleverd)'}</button>` : ''}</div></div>`;
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="plOpslaan" onclick="slaPlanningOp()">Wijzigen (ook bij waarschuwing)</button></div></div>`;
       }
       document.getElementById('plModal').innerHTML = h;
       document.getElementById('plModalBg').style.display = 'flex';
@@ -554,8 +567,6 @@
       if (duur > 1 && Math.floor(s0 / 10) !== Math.floor(s1 / 10)) w.push('Dit scenario loopt over een weekgrens heen (van vrijdag naar maandag).');
       let opVrijdag = false; for (let k = s0; k <= s1; k++) if (k % 10 >= 8) opVrijdag = true;
       if (opVrijdag) w.push('Een deel valt op vrijdag. Partijen zijn dan mogelijk niet beschikbaar.');
-      // 4. CIZ-voorwaarde
-      if (p.voorwaarde && /ciz/i.test(p.voorwaarde) && !p.gereedOp) w.push('De indicatiebesluiten van CIZ zijn nog niet bevestigd. Zorg dat ze er zijn vóór de start.');
       const eindOud = Math.max(...Object.values(P).map(q => q.s1));
       const eindNieuw = Math.max(...Object.values(P).filter(q => q.id !== p.id).map(q => q.s1), s1);
       let html = w.length ? w.map(x => `<div class="pl-warn">⚠ ${x}</div>`).join('') : '<div class="pl-ok">✓ Geen waarschuwingen: één scenario tegelijk per partij en de volgorde in de flow blijft gelijk.</div>';
@@ -579,12 +590,6 @@
       sluitModal(); await laadPlanning();
     }
 
-    async function zetVoorwaarde(gereed) {
-      const p = P[modalCode]; if (!p || !isBeheerder) return;
-      const { error } = await sb.from('scenario_planning').update({ voorwaarde_gereed_op: gereed ? new Date().toISOString() : null, gewijzigd_door: currentUser.id }).eq('scenario_id', p.id);
-      if (error) { alert('Opslaan is niet gelukt: ' + error.message); return; }
-      const id = modalCode; await laadPlanning(); openModal(id);
-    }
     document.addEventListener('keydown', e => { if (e.key === 'Escape') sluitModal(); });
   </script>
 </body>
