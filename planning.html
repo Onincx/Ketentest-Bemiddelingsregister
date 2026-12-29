@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Planning — Ketentest Bemiddelingsregister</title>
+  <link rel="preconnect" href="https://hhrfrawgrsxrmgxzfewd.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="css/style.css?v=33">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+    .topnav { background: #39870c !important; }
+    .topnav-logo { color: #fff !important; }
+    .topnav a { color: rgba(255,255,255,0.85) !important; }
+    .topnav a:hover, .topnav a.active { color: #fff !important; }
+    .topnav a.active { text-decoration: underline; text-underline-offset: 6px; text-decoration-color: #f5a623; text-decoration-thickness: 2px; }
+
+    .pl-kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+    .pl-kpi { background:var(--white); border:1px solid var(--border); border-top:3px solid var(--brand); border-radius:var(--radius-lg); padding:12px 16px; }
+    .pl-kpi .l { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--text-muted); font-weight:700; }
+    .pl-kpi .v { font-size:22px; font-weight:800; margin-top:2px; }
+    .pl-kpi .s { font-size:12px; color:var(--text-muted); margin-top:1px; }
+    .pl-kpi.rood { border-top-color:#dc2626; } .pl-kpi.rood .v { color:#991b1b; }
+    .pl-kpi.groen .v { color:#166534; }
+
+    .pl-bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+    .pl-tabs { display:flex; gap:6px; }
+    .pl-tab { background:var(--white); border:1px solid var(--border); border-radius:99px; padding:6px 14px; font-size:13px; font-weight:600; cursor:pointer; color:var(--text-muted); }
+    .pl-tab.active { background:var(--brand); color:#fff; border-color:var(--brand); }
+    .pl-bar select { width:auto; min-width:150px; font-size:13px; padding:6px 8px; border:1px solid var(--border); border-radius:6px; background:#fff; }
+    .pl-bar label { display:inline; margin:0; width:auto; font-size:12px; color:var(--text-muted); font-weight:600; }
+
+    .pl-card { background:var(--white); border:1px solid var(--border); border-radius:var(--radius-lg); padding:14px 16px; margin-bottom:16px; overflow-x:auto; }
+    table.pl-grid { border-collapse:collapse; width:100%; table-layout:fixed; min-width:880px; }
+    table.pl-grid td, table.pl-grid th { border:1px solid #e3e8e3; text-align:center; padding:0; height:30px; font-size:11px; }
+    table.pl-grid th { background:#f4f7f4; color:#5b645b; font-weight:600; height:auto; padding:3px 0; font-size:11px; }
+    table.pl-grid th.wk { background:#e6efe6; color:#1b4d0b; font-size:11.5px; }
+    table.pl-grid td.pn { width:104px; text-align:left; padding:0 8px; font-weight:700; font-size:12px; background:#fff; }
+    table.pl-grid th.pn { width:104px; }
+    table.pl-grid td.vr, table.pl-grid th.vr { background-image:repeating-linear-gradient(45deg,#f3f4f6,#f3f4f6 3px,#fff 3px,#fff 6px); }
+    table.pl-grid td.nu, table.pl-grid th.nu { box-shadow:inset 2px 0 0 #f5a623; }
+    table.pl-grid th.dagnu { color:#b45309; }
+    .pl-blok { cursor:pointer; font-weight:700; }
+    .pl-blok:hover { filter:brightness(.94); }
+    .pl-blok.conflict { outline:2px solid #dc2626; outline-offset:-2px; }
+    .pl-blok.dim { opacity:.25; }
+    .pl-leg { display:flex; gap:8px; flex-wrap:wrap; font-size:11.5px; margin-top:10px; align-items:center; }
+    .pl-chip { display:inline-block; border-radius:4px; padding:1px 8px; font-size:11.5px; font-weight:600; white-space:nowrap; }
+    .st-afgerond { background:#bbf7d0; color:#166534; } .st-bezig { background:#bfdbfe; color:#1e3a8a; }
+    .st-nu { background:#fde68a; color:#92400e; } .st-achter { background:#fecaca; color:#991b1b; }
+    .st-gepland { background:#f3f4f6; color:#374151; }
+    table.pl-lijst { width:100%; border-collapse:collapse; font-size:13px; }
+    table.pl-lijst th { text-align:left; background:#f4f7f4; font-size:12px; padding:7px 10px; border-bottom:1px solid var(--border); }
+    table.pl-lijst td { padding:8px 10px; border-bottom:1px solid #eef1ee; vertical-align:top; }
+    table.pl-lijst tr.klik { cursor:pointer; } table.pl-lijst tr.klik:hover td { background:#f8faf8; }
+    .pl-org { display:inline-block; border-radius:4px; padding:0 6px; font-size:11.5px; margin:1px 3px 1px 0; background:#eef1ee; border:1px solid #cfd8cf; color:#1b1f1b; white-space:nowrap; }
+    .pl-org.verantw { background:#026e06; border-color:#026e06; color:#fff; font-weight:700; }
+    .pl-org.ciz { background:#fed7aa; border-color:#fb923c; color:#7c2d12; }
+    .pl-note { font-size:12px; color:var(--text-muted); margin-top:8px; }
+    .pl-modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:flex-start; justify-content:center; z-index:9999; overflow-y:auto; padding:40px 16px; }
+    .pl-modal { background:#fff; border-radius:10px; max-width:680px; width:100%; padding:20px 24px; box-shadow:0 10px 40px rgba(0,0,0,.3); }
+    .pl-modal h2 { margin:0 0 4px; font-size:17px; }
+    .pl-modal table { width:100%; font-size:13px; border-collapse:collapse; }
+    .pl-modal td { padding:5px 0; vertical-align:top; } .pl-modal td:first-child { width:150px; color:var(--text-muted); font-weight:600; }
+    .pl-warn { background:#fffbeb; border:1px solid #fcd34d; border-left:4px solid #f5a623; border-radius:6px; padding:8px 12px; font-size:12.5px; margin:6px 0; color:#78350f; }
+    .pl-ok { background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:6px 12px; font-size:12.5px; margin:6px 0; color:#166534; }
+    .pl-err { background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:6px 12px; font-size:12.5px; margin:6px 0; color:#991b1b; }
+    .pl-form { background:#f8faf8; border:1px solid var(--border); border-radius:8px; padding:12px 14px; margin-top:12px; }
+    .pl-form label { font-size:12px; font-weight:600; color:var(--text-muted); display:block; margin:6px 0 2px; }
+    .pl-form input, .pl-form select { font-size:13px; padding:6px 8px; border:1px solid var(--border); border-radius:6px; }
+    .pl-form input.wide { width:100%; }
+    @media (max-width:800px) { .pl-kpis { grid-template-columns:repeat(2,1fr); } }
+  </style>
+
+</head>
+<body>
+  <div style="background:#ffffff;">
+    <img src="ZinBanner.png" alt="Zorginstituut Nederland" style="width:100%; max-width:960px; display:block; margin:0 auto;">
+  </div>
+
+  <nav class="topnav">
+    <a href="home.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg> Home</a>
+    <a href="dashboard.html" id="navDashboardLink" style="display:none;">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+      Dashboard
+    </a>
+    <div class="nav-dropdown">
+      <a href="app.html" id="navKetentestLink">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><polyline points="3 6 4 7 6 5"/><polyline points="3 12 4 13 6 11"/><polyline points="3 18 4 19 6 17"/></svg>
+        Ketentest <span class="nav-dropdown-caret">▾</span>
+      </a>
+      <div class="nav-dropdown-menu">
+        <span id="navScenariosSlot"></span>
+        <a href="flow.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> Flow</a>
+        <a href="deelname.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg> Deelname</a>
+        <span id="navNotifBerichtenSlot"></span>
+        <a href="admin.html?tab=nok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Bevindingen</a>
+        <a href="admin.html?tab=entrycriteria"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Entry-criteria</a>
+        <a href="kerngegevens.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg> Kerngegevens</a>
+      </div>
+    </div>
+    <a href="mijn-acties.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Voortgang</a>
+    <div class="nav-dropdown" id="adminLink" style="display:none;">
+      <a href="admin.html">Beheer <span class="nav-dropdown-caret">▾</span></a>
+      <div class="nav-dropdown-menu">
+        <a href="admin.html?tab=organisations">Organisaties</a>
+        <a href="admin.html?tab=users">Gebruikers</a>
+        <a href="admin.html?tab=notifications">Notificaties</a>
+        <a href="admin.html?tab=berichten">Berichten</a>
+        <a href="admin.html?tab=kenmerken">Functionele kenmerken</a>
+        <a href="admin.html?tab=ketentests">Ketentesten</a>
+        <a href="admin.html?tab=scenarios">Scenario's beheren</a>
+        <a href="admin.html?tab=logboek">Logboek</a>
+      </div>
+    </div>
+    <span id="ketentestLabel" style="display:none; background:rgba(255,255,255,0.15); color:#fff; border-radius:99px; padding:4px 14px; font-size:12px; font-weight:700; margin-left:16px;"></span>
+      <span id="nokBadge" style="display:none; background:#fee2e2; color:#7f1d1d; border-radius:99px; padding:3px 12px; font-size:12px; font-weight:700; margin-left:8px; cursor:pointer;" onclick="window.location.href='admin.html?tab=nok'" title="Klik om naar Bevindingen te gaan"></span>
+      <span id="mijnActiesBadge" style="display:none; background:#dbeafe; color:#1e3a8a; border-radius:99px; padding:3px 12px; font-size:12px; font-weight:700; margin-left:8px; cursor:pointer;" onclick="window.location.href='mijn-acties.html'" title="Klik om naar Mijn acties te gaan"></span>
+      <span id="gonogoBadge" style="display:none; background:#fef3c7; color:#92400e; border-radius:99px; padding:3px 12px; font-size:12px; font-weight:700; margin-left:8px; cursor:pointer;" onclick="window.location.href='dashboard.html'" title="Klik om naar het Dashboard te gaan"></span>
+    <div class="topnav-right">
+      <span class="topnav-user" id="navUser"></span>
+      <span id="navOrg" style="background:rgba(255,255,255,0.12); color:rgba(255,255,255,0.85); border-radius:99px; padding:2px 10px; font-size:12px; margin-left:4px;"></span>
+      <button class="btn btn-ghost btn-sm" style="color:rgba(255,255,255,0.7);" onclick="doLogout()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Uitloggen
+      </button>
+    </div>
+  </nav>
+
+    <div class="page-wrap">
+    <div class="page-header">
+      <div class="page-header-left">
+        <h1>Planning</h1>
+        <p>De voorgestelde planning van de ketentest: wie test wanneer, met wie, en wat er vooraf klaar moet zijn. De kleur van een scenario volgt automatisch uit de resultaten die in de Ketentestmonitor worden ingevuld.</p>
+      </div>
+      <button class="btn btn-outline" onclick="laadPlanning()">Vernieuwen</button>
+    </div>
+
+    <div id="plLeeg" class="empty-state" style="display:none;"><p style="font-size:14px;">Voor deze ketentest is (nog) geen planning vastgelegd.</p></div>
+    <div id="plProefBanner" style="display:none; background:#f5f3ff; border:1px solid #ddd6fe; color:#5b21b6; border-radius:var(--radius-lg); padding:10px 16px; margin-bottom:14px; font-size:13px;"></div>
+
+    <div id="plInhoud" style="display:none;">
+      <div class="pl-kpis" id="plKpis"></div>
+
+      <div class="pl-bar">
+        <div class="pl-tabs" id="plTabs">
+          <div class="pl-tab active" data-v="schema" onclick="zetWeergave('schema')">Schema</div>
+          <div class="pl-tab" data-v="lijst" onclick="zetWeergave('lijst')">Lijst</div>
+          <div class="pl-tab" data-v="mijn" id="plTabMijn" style="display:none;" onclick="zetWeergave('mijn')">Mijn planning</div>
+        </div>
+        <label for="plPartij">Partij</label><select id="plPartij" onchange="renderAlles()"></select>
+        <label for="plFlow">Flow</label><select id="plFlow" onchange="renderAlles()"></select>
+      </div>
+
+      <div class="pl-card" id="plHoofd"></div>
+
+      <div class="pl-card" id="plLogKaart">
+        <div style="font-weight:700; margin-bottom:6px;">Wijzigingslog</div>
+        <div id="plLog" style="font-size:13px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pl-modal-bg" id="plModalBg" onclick="if(event.target===this) sluitModal()"><div class="pl-modal" id="plModal"></div></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="js/supabase-config.js?v=56"></script>
+  <script>
+    let currentUser = null, currentProfile = null, activeKetentest = null, myOrgId = null, isBeheerder = false;
+    let orgs = [], scenarios = [], planning = [], activities = [], results = {}, flows = [], flowNodes = [], logRijen = [];
+    let P = {};            // code-id -> berekende planningsgegevens
+    let basisMaandag = null, aantalWeken = 4, nuIdx = -1;
+    let weergave = 'schema';
+    let proefDatum = null; // ?vandaag=JJJJ-MM-DD : alleen om de weergave te bekijken
+
+    const DAGNAMEN = ['zo','ma','di','wo','do','vr','za'];
+    const MAANDEN = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
+    function esc(s) { return (s == null ? '' : String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    const isCE = o => /care.?expert/i.test(o?.name || '');
+    const isCIZ = o => /^ciz\b/i.test(o?.name || '') || /^ciz$/i.test(o?.code || '');
+    const isVEC = o => /vecozo/i.test(o?.name || '');
+    const orgById = id => orgs.find(o => o.id === id);
+
+    // ---------- datum- en slotrekenen (maandag t/m vrijdag, 2 dagdelen per dag = 10 per week) ----------
+    function parseDatum(str) { const [y, m, d] = String(str).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); }
+    function isoDatum(dt) { return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0'); }
+    function maandagVan(dt) { const x = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()); const dow = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dow); return x; }
+    function dagVerschil(a, b) { return Math.round((Date.UTC(a.getFullYear(), a.getMonth(), a.getDate()) - Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())) / 86400000); }
+    function slotVan(datum, dagdeel) {
+      const dt = typeof datum === 'string' ? parseDatum(datum) : datum;
+      const dow = (dt.getDay() + 6) % 7; // 0 = maandag
+      if (dow > 4) return null;
+      const wk = Math.floor(dagVerschil(maandagVan(dt), basisMaandag) / 7);
+      return wk * 10 + dow * 2 + dagdeel;
+    }
+    function slotNaarDatum(idx) {
+      const wk = Math.floor(idx / 10), r = ((idx % 10) + 10) % 10;
+      const dt = new Date(basisMaandag.getFullYear(), basisMaandag.getMonth(), basisMaandag.getDate() + wk * 7 + Math.floor(r / 2));
+      return { dt, dagdeel: r % 2 };
+    }
+    function fmtDatumKort(dt) { return DAGNAMEN[dt.getDay()] + ' ' + dt.getDate() + ' ' + MAANDEN[dt.getMonth()]; }
+    function fmtSlot(idx) { const s = slotNaarDatum(idx); return fmtDatumKort(s.dt) + ' ' + (s.dagdeel === 0 ? 'ochtend' : 'middag'); }
+    function fmtBereik(p) { return p.duur > 1 ? fmtSlot(p.s0) + ' t/m ' + fmtSlot(p.s1) : fmtSlot(p.s0); }
+    function fmtDatumLang(dt) { return DAGNAMEN[dt.getDay()] + ' ' + dt.getDate() + ' ' + MAANDEN[dt.getMonth()] + ' ' + dt.getFullYear(); }
+
+    function berekenNu() {
+      let nu = proefDatum ? new Date(proefDatum.getFullYear(), proefDatum.getMonth(), proefDatum.getDate(), 9, 0) : new Date();
+      const dow = (nu.getDay() + 6) % 7;
+      const wk = Math.floor(dagVerschil(maandagVan(nu), basisMaandag) / 7);
+      if (dow > 4) return (wk + 1) * 10 - 0.5;           // weekend: tussen vrijdag en maandag
+      const uur = nu.getHours() + nu.getMinutes() / 60;
+      return wk * 10 + dow * 2 + (uur < 12.5 ? 0 : 1);
+    }
+
+    // ---------- opstarten ----------
+    (async () => {
+      currentUser = await requireAuth();
+      if (!currentUser) return;
+      currentProfile = await getUserProfile(currentUser.id);
+      isBeheerder = currentProfile?.role === 'admin';
+      myOrgId = await renderNavOrgSwitcher(currentProfile);
+      refreshGlobalNokBadge(myOrgId);
+      refreshGonogoBadge(myOrgId, currentProfile?.role);
+      refreshMijnActiesBadge(myOrgId);
+      document.getElementById('navUser').textContent = currentProfile?.name || currentUser.email;
+      if (isBeheerder) document.getElementById('adminLink').style.display = '';
+      const scenariosSlot = document.getElementById('navScenariosSlot');
+      if (scenariosSlot) scenariosSlot.innerHTML = scenariosLinkHtml(currentProfile?.role, false);
+      updateKetentestHoofdlink(currentProfile?.role, false);
+      const navDashboardLink = document.getElementById('navDashboardLink');
+      if (navDashboardLink && ['admin','manager','softwareleverancier'].includes(currentProfile?.role)) navDashboardLink.style.display = '';
+      await renderActiveKetentestLabel();
+      const result = await ensureActiveKetentest();
+      if (!result) { document.getElementById('plLeeg').style.display = ''; return; }
+      activeKetentest = result.active;
+      const pv = new URLSearchParams(window.location.search).get('vandaag');
+      if (pv && /^\d{4}-\d{2}-\d{2}$/.test(pv)) proefDatum = parseDatum(pv);
+      await laadPlanning();
+    })();
+
+    async function laadPlanning() {
+      const kid = activeKetentest.id;
+      const [{ data: planData, error: planErr }, { data: scData }, { data: orgData }, { data: flowData }, { data: logData }] = await Promise.all([
+        sb.from('scenario_planning').select('*').eq('ketentest_id', kid),
+        sb.from('scenarios').select('id,code,title').eq('ketentest_id', kid).order('code'),
+        sb.from('organisations').select('*'),
+        sb.from('flows').select('*').eq('ketentest_id', kid).order('nummer'),
+        sb.from('scenario_planning_log').select('*').eq('ketentest_id', kid).order('gewijzigd_op', { ascending: false }).limit(40),
+      ]);
+      if (planErr) { console.error(planErr); }
+      planning = planData || []; scenarios = scData || []; orgs = orgData || []; flows = flowData || []; logRijen = logData || [];
+      if (!planning.length) { document.getElementById('plLeeg').style.display = ''; document.getElementById('plInhoud').style.display = 'none'; return; }
+      document.getElementById('plLeeg').style.display = 'none';
+
+      const scenarioIds = scenarios.map(s => s.id);
+      const [actRes, resRes, nodeRes] = await Promise.all([
+        fetchAllRows((from, to) => sb.from('activities').select('id,scenario_id,organisation_id,acceptant_org_id,sort_order').in('scenario_id', scenarioIds).order('sort_order').order('id').range(from, to)),
+        fetchAllRows((from, to) => sb.from('activity_results').select('activity_id,result').order('id').range(from, to)),
+        fetchAllRows((from, to) => sb.from('flow_nodes').select('scenario_id,flow_id').eq('ketentest_id', kid).order('scenario_id').range(from, to)),
+      ]);
+      activities = actRes.data || actRes || [];
+      const resultData = resRes.data || resRes || [];
+      flowNodes = nodeRes.data || nodeRes || [];
+      results = {}; resultData.forEach(r => { results[r.activity_id] = r.result; });
+
+      // Basis: maandag van de eerste geplande week
+      const eerste = planning.map(p => parseDatum(p.start_datum)).sort((a, b) => a - b)[0];
+      basisMaandag = maandagVan(eerste);
+      nuIdx = berekenNu();
+      bouwPlanningData();
+      vulFilters();
+      renderAlles();
+      document.getElementById('plInhoud').style.display = '';
+      const banner = document.getElementById('plProefBanner');
+      if (proefDatum) { banner.style.display = ''; banner.textContent = 'Voorbeeldweergave: de pagina toont de stand alsof het ' + fmtDatumLang(proefDatum) + ' is (uit de adresregel te halen met ?vandaag=). Er wordt niets opgeslagen.'; }
+      else banner.style.display = 'none';
+    }
+
+    function bouwPlanningData() {
+      P = {};
+      const scById = {}; scenarios.forEach(s => { scById[s.id] = s; });
+      const flowById = {}; flows.forEach(f => { flowById[f.id] = f; });
+      const flowVanSc = {}; flowNodes.forEach(n => { if (flowById[n.flow_id]) flowVanSc[n.scenario_id] = flowById[n.flow_id]; });
+      planning.forEach(pl => {
+        const sc = scById[pl.scenario_id]; if (!sc) return;
+        const acts = activities.filter(a => a.scenario_id === sc.id);
+        const teller = {};
+        acts.forEach(a => {
+          [a.organisation_id, a.acceptant_org_id].forEach((oid, i) => { if (oid) teller[oid] = (teller[oid] || 0) + (i === 0 ? 1 : 0.01); });
+        });
+        const orgIds = Object.keys(teller).filter(id => { const o = orgById(id); return o && !isCIZ(o) && !isVEC(o); }).sort((a, b) => teller[b] - teller[a]);
+        const s0 = slotVan(pl.start_datum, pl.start_dagdeel);
+        const duur = pl.aantal_dagdelen;
+        const totaal = acts.length;
+        const klaar = acts.filter(a => ['ok', 'skip'].includes(results[a.id])).length;
+        const nok = acts.filter(a => results[a.id] === 'nok').length;
+        const begonnen = acts.filter(a => results[a.id] && results[a.id] !== 'open').length;
+        const flow = flowVanSc[sc.id];
+        P[sc.id] = { id: sc.id, code: sc.code, kort: sc.code.replace(/^SC/, ''), titel: sc.title, pl, s0, s1: s0 + duur - 1, duur, orgIds, totaal, klaar, nok, begonnen, flow, volgtOp: pl.volgt_op_scenario_id, voorwaarde: pl.voorwaarde, gereedOp: pl.voorwaarde_gereed_op };
+      });
+      Object.values(P).forEach(p => { p.status = bepaalStatus(p); });
+      const maxIdx = Math.max(...Object.values(P).map(p => p.s1), 0);
+      aantalWeken = Math.max(1, Math.floor(maxIdx / 10) + 1);
+    }
+
+    function bepaalStatus(p) {
+      const afgerond = p.totaal > 0 && p.klaar === p.totaal;
+      if (afgerond) return 'afgerond';
+      if (p.s1 < nuIdx) return 'achter';
+      if (p.begonnen > 0) return 'bezig';
+      if (p.s0 <= nuIdx) return 'nu';
+      return 'gepland';
+    }
+    const STATUS_TXT = { afgerond: 'afgerond', bezig: 'bezig', nu: 'aan de beurt', achter: 'loopt achter', gepland: 'gepland' };
+
+    function partijenNamen(p) { return p.orgIds.map(id => orgById(id)?.name || '?'); }
+    function volgordePartijen() {
+      const tel = {};
+      Object.values(P).forEach(p => p.orgIds.forEach(id => { if (!isCE(orgById(id))) tel[id] = (tel[id] || 0) + 1; }));
+      return Object.keys(tel).sort((a, b) => tel[b] - tel[a] || orgById(a).name.localeCompare(orgById(b).name, 'nl'));
+    }
+
+    function vulFilters() {
+      const sel = document.getElementById('plPartij');
+      const huidig = sel.value;
+      const allePartijen = [...new Set(Object.values(P).flatMap(p => p.orgIds))].map(id => orgById(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+      sel.innerHTML = '<option value="">Alle partijen</option>' + allePartijen.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('');
+      sel.value = huidig;
+      const fsel = document.getElementById('plFlow');
+      const fh = fsel.value;
+      const flowSet = [...new Set(Object.values(P).map(p => p.flow?.id).filter(Boolean))].map(id => flows.find(f => f.id === id)).filter(Boolean);
+      fsel.innerHTML = '<option value="">Alle flows</option>' + flowSet.map(f => `<option value="${f.id}">${esc(flowLabel(f))}</option>`).join('');
+      fsel.value = fh;
+      document.getElementById('plTabMijn').style.display = (myOrgId && allePartijen.some(o => o.id === myOrgId)) ? '' : 'none';
+    }
+    function zetWeergave(v) {
+      weergave = v;
+      document.querySelectorAll('#plTabs .pl-tab').forEach(t => t.classList.toggle('active', t.dataset.v === v));
+      renderAlles();
+    }
+    function passendFilter(p) {
+      const fp = document.getElementById('plPartij').value, ff = document.getElementById('plFlow').value;
+      if (weergave === 'mijn') { if (!p.orgIds.includes(myOrgId)) return false; }
+      else if (fp && !p.orgIds.includes(fp)) return false;
+      if (ff && p.flow?.id !== ff) return false;
+      return true;
+    }
+
+    // ---------- weergave ----------
+    function renderAlles() { renderKpis(); if (weergave === 'schema') renderSchema(); else renderLijst(); renderLog(); }
+
+    function renderKpis() {
+      const lijst = Object.values(P);
+      const afgerond = lijst.filter(p => p.status === 'afgerond').length;
+      const achter = lijst.filter(p => p.status === 'achter');
+      const einde = Math.max(...lijst.map(p => p.s1));
+      const eindDatum = slotNaarDatum(einde).dt;
+      const toekomstig = lijst.filter(p => p.status !== 'afgerond' && p.s0 >= nuIdx).sort((a, b) => a.s0 - b.s0 || a.code.localeCompare(b.code))[0];
+      const gebruikt = new Set(); lijst.forEach(p => { for (let k = p.s0; k <= p.s1; k++) gebruikt.add(k); });
+      const dagdelenTot = gebruikt.size;
+      document.getElementById('plKpis').innerHTML = `
+        <div class="pl-kpi"><div class="l">Voortgang</div><div class="v">${afgerond} van ${lijst.length}</div><div class="s">scenario's afgerond</div></div>
+        <div class="pl-kpi ${achter.length ? 'rood' : 'groen'}"><div class="l">Stand t.o.v. planning</div><div class="v">${achter.length ? achter.length + ' achter' : 'Op schema'}</div><div class="s">${achter.length ? esc(achter.slice(0, 3).map(p => p.code).join(', ')) + (achter.length > 3 ? ' …' : '') + ' loopt achter' : 'geen scenario loopt achter'}</div></div>
+        <div class="pl-kpi"><div class="l">Einde volgens planning</div><div class="v">${fmtDatumKort(eindDatum)}</div><div class="s">${dagdelenTot} dagdelen testwerk in ${aantalWeken} weken</div></div>
+        <div class="pl-kpi"><div class="l">Eerstvolgende</div><div class="v" style="font-size:17px;">${toekomstig ? esc(toekomstig.code) : '—'}</div><div class="s">${toekomstig ? fmtSlot(toekomstig.s0) : 'geen scenario\'s meer gepland'}</div></div>`;
+    }
+
+    function celKleur(status) { return { afgerond: '#bbf7d0|#166534', bezig: '#bfdbfe|#1e3a8a', nu: '#fde68a|#92400e', achter: '#fecaca|#991b1b', gepland: '#f3f4f6|#374151' }[status].split('|'); }
+
+    function renderSchema() {
+      const fp = document.getElementById('plPartij').value;
+      const TOT = aantalWeken * 10;
+      const nuCol = (nuIdx >= 0 && nuIdx < TOT) ? Math.floor(nuIdx) : -1;
+      let h = '<table class="pl-grid"><thead><tr><th class="pn"></th>';
+      for (let w = 0; w < aantalWeken; w++) {
+        const ma = new Date(basisMaandag.getFullYear(), basisMaandag.getMonth(), basisMaandag.getDate() + 7 * w);
+        h += `<th class="wk" colspan="10">Week ${w + 1} (${ma.getDate()} ${MAANDEN[ma.getMonth()]})</th>`;
+      }
+      h += '</tr><tr><th class="pn"></th>';
+      for (let w = 0; w < aantalWeken; w++) for (let d = 0; d < 5; d++) {
+        const dt = new Date(basisMaandag.getFullYear(), basisMaandag.getMonth(), basisMaandag.getDate() + 7 * w + d);
+        const col = w * 10 + d * 2;
+        const isNuDag = nuCol >= 0 && Math.floor(nuCol / 2) === col / 2;
+        h += `<th colspan="2" class="${d === 4 ? 'vr' : ''} ${isNuDag ? 'dagnu' : ''}">${DAGNAMEN[dt.getDay()]} ${dt.getDate()}</th>`;
+      }
+      h += '</tr></thead><tbody>';
+      const partijen = volgordePartijen();
+      partijen.forEach(oid => {
+        const cellen = new Array(TOT).fill(null).map(() => []);
+        Object.values(P).forEach(p => { if (p.orgIds.includes(oid)) for (let k = p.s0; k <= p.s1; k++) if (k >= 0 && k < TOT) cellen[k].push(p); });
+        h += `<tr><td class="pn">${esc(orgById(oid).name)}</td>`;
+        let t = 0;
+        while (t < TOT) {
+          const c = cellen[t];
+          const klasse = ((t % 10) >= 8 ? 'vr ' : '') + (t === nuCol ? 'nu' : '');
+          if (!c.length) { h += `<td class="${klasse}"></td>`; t++; continue; }
+          if (c.length > 1) {
+            h += `<td class="pl-blok conflict ${klasse}" style="background:#fecaca;color:#991b1b;" title="Meerdere scenario's tegelijk: ${esc(c.map(p => p.code).join(', '))}" onclick="openModal('${c[0].id}')">${c.map(p => p.kort.split('-')[1]).join('/')}</td>`; t++; continue;
+          }
+          const p = c[0]; let n = 1;
+          while (t + n < TOT && cellen[t + n].length === 1 && cellen[t + n][0] === p) n++;
+          const [bg, fg] = celKleur(p.status);
+          const dim = (fp && fp !== oid && !p.orgIds.includes(fp)) || !passendFilter(p) ? ' dim' : '';
+          h += `<td colspan="${n}" class="pl-blok${dim} ${klasse}" style="background:${bg};color:${fg};" title="${esc(p.code + ' – ' + p.titel)}" onclick="openModal('${p.id}')">${esc(p.kort.split('-')[1])}</td>`;
+          t += n;
+        }
+        h += '</tr>';
+      });
+      // CIZ-rij: moment waarop de indicatiebesluiten er moeten zijn (startmoment van het scenario)
+      const cizPer = {}; Object.values(P).forEach(p => { if (p.voorwaarde && /ciz/i.test(p.voorwaarde)) (cizPer[p.s0] = cizPer[p.s0] || []).push(p); });
+      if (Object.keys(cizPer).length) {
+        h += '<tr><td class="pn">CIZ</td>';
+        for (let t = 0; t < TOT; t++) {
+          const klasse = ((t % 10) >= 8 ? 'vr ' : '') + (t === nuCol ? 'nu' : '');
+          const c = cizPer[t];
+          if (!c) { h += `<td class="${klasse}"></td>`; continue; }
+          const alleGereed = c.every(p => p.gereedOp);
+          h += `<td class="pl-blok ${klasse}" style="background:${alleGereed ? '#bbf7d0' : '#fed7aa'};color:${alleGereed ? '#166534' : '#7c2d12'};font-size:9.5px;line-height:1.1;" title="Indicatiebesluiten nodig voor: ${esc(c.map(p => p.code).join(', '))}" onclick="openModal('${c[0].id}')">${c.map(p => esc(p.kort.split('-')[1])).join('<br>')}</td>`;
+        }
+        h += '</tr>';
+      }
+      // Care-Expert-rij: aantal scenario's per dagdeel
+      const ceIds = orgs.filter(isCE).map(o => o.id);
+      if (ceIds.length) {
+        h += '<tr><td class="pn">Care-Expert</td>';
+        for (let t = 0; t < TOT; t++) {
+          const klasse = ((t % 10) >= 8 ? 'vr ' : '') + (t === nuCol ? 'nu' : '');
+          const k = Object.values(P).filter(p => p.orgIds.some(id => ceIds.includes(id)) && p.s0 <= t && t <= p.s1).length;
+          h += `<td class="${klasse}" style="${k ? 'background:#e5e7eb;color:#374151;' : ''}">${k || ''}</td>`;
+        }
+        h += '</tr>';
+      }
+      h += '</tbody></table>';
+      h += `<div class="pl-leg">${['afgerond','bezig','nu','achter','gepland'].map(s => `<span class="pl-chip st-${s}">${STATUS_TXT[s]}</span>`).join('')}
+        <span class="pl-chip" style="background:#fed7aa;color:#7c2d12;">CIZ: besluiten nodig</span>
+        <span class="pl-chip" style="background:repeating-linear-gradient(45deg,#e5e7eb,#e5e7eb 3px,#fff 3px,#fff 6px);color:#374151;">vrijdag: reserve</span>
+        <span class="pl-chip" style="border-left:3px solid #f5a623;background:#fff;color:#374151;">vandaag</span></div>
+        <p class="pl-note">De cijfers in de blokken zijn de scenario's (SC2-xxx zonder voorvoegsel). Klik op een blok voor details. Bij Care-Expert staat het aantal scenario's per dagdeel waaraan Care-Expert deelneemt. Een rood omlijnd blok betekent dat een partij op dat moment meerdere scenario's heeft.</p>`;
+      document.getElementById('plHoofd').innerHTML = h;
+    }
+
+    function renderLijst() {
+      const rijen = Object.values(P).filter(passendFilter).sort((a, b) => a.s0 - b.s0 || a.code.localeCompare(b.code));
+      let h = '<table class="pl-lijst"><thead><tr><th>Wanneer</th><th>Scenario</th><th>Flow</th><th>Betrokken partijen</th><th>Voorwaarde vooraf</th><th>Dagdelen</th><th>Voortgang</th><th>Status</th></tr></thead><tbody>';
+      rijen.forEach(p => {
+        const namen = partijenNamen(p);
+        const orgs_h = namen.map((n, i) => `<span class="pl-org${i === 0 ? ' verantw' : ''}">${esc(n)}</span>`).join('') + (p.voorwaarde && /ciz/i.test(p.voorwaarde) ? '<span class="pl-org ciz">CIZ (vooraf)</span>' : '');
+        const vw = p.voorwaarde ? esc(p.voorwaarde) + (p.gereedOp ? ' <span class="pl-chip st-afgerond">bevestigd</span>' : '') : (p.volgtOp && P[p.volgtOp] ? 'Voorgaand scenario (' + esc(P[p.volgtOp].code) + ') afgerond' : '–');
+        h += `<tr class="klik" onclick="openModal('${p.id}')"><td><b>${fmtBereik(p)}</b></td><td><b>${esc(p.code)}</b><div style="font-size:12px;color:var(--text-muted);">${esc(p.titel)}</div></td><td>${p.flow ? esc(flowLabel(p.flow)) : ''}</td><td>${orgs_h}</td><td>${vw}</td><td>${p.duur}</td><td>${p.totaal ? p.klaar + ' van ' + p.totaal + ' activiteiten' : '–'}${p.nok ? ' <span class="pl-chip st-achter">' + p.nok + ' NOK</span>' : ''}</td><td><span class="pl-chip st-${p.status}">${STATUS_TXT[p.status]}</span></td></tr>`;
+      });
+      if (!rijen.length) h += '<tr><td colspan="8" style="color:var(--text-muted);padding:14px;">Geen scenario\'s voor deze selectie.</td></tr>';
+      h += '</tbody></table>';
+      if (weergave === 'mijn') h = `<div class="pl-note" style="margin:0 0 10px;">Dit zijn de scenario's waaraan jouw organisatie deelneemt, op volgorde van datum. Zorg dat jouw organisatie in deze dagdelen testcapaciteit beschikbaar heeft.</div>` + h;
+      document.getElementById('plHoofd').innerHTML = h;
+    }
+
+    function renderLog() {
+      const scNaam = id => { const s = scenarios.find(x => x.id === id); return s ? s.code : '?'; };
+      const fmtOudNieuw = (d, g) => d ? fmtDatumKort(parseDatum(d)) + ' ' + (g === 0 ? 'ochtend' : 'middag') : '–';
+      document.getElementById('plLog').innerHTML = logRijen.length
+        ? '<table class="pl-lijst"><thead><tr><th>Wanneer gewijzigd</th><th>Scenario</th><th>Van</th><th>Naar</th><th>Reden</th></tr></thead><tbody>' +
+          logRijen.map(l => `<tr><td>${new Date(l.gewijzigd_op).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td><td><b>${esc(scNaam(l.scenario_id))}</b></td><td>${fmtOudNieuw(l.oud_start_datum, l.oud_start_dagdeel)}</td><td>${fmtOudNieuw(l.nieuw_start_datum, l.nieuw_start_dagdeel)}</td><td>${esc(l.reden || '')}</td></tr>`).join('') + '</tbody></table>'
+        : '<span style="color:var(--text-muted);">De planning is nog niet gewijzigd ten opzichte van het voorstel.</span>';
+    }
+
+    // ---------- detail + wijzigen (beheerder) ----------
+    let modalCode = null;
+    function openModal(id) {
+      const p = P[id]; if (!p) return;
+      modalCode = id;
+      const namen = partijenNamen(p);
+      const bgFg = celKleur(p.status);
+      let h = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;"><div><h2>${esc(p.code)} – ${esc(p.titel)}</h2><div style="font-size:12.5px;color:var(--text-muted);">${p.flow ? esc(flowLabel(p.flow)) : ''}</div></div><button class="btn btn-outline btn-sm" onclick="sluitModal()">Sluiten</button></div>
+        <table style="margin-top:10px;">
+        <tr><td>Gepland</td><td><b>${fmtBereik(p)}</b> (${p.duur} dagdeel${p.duur > 1 ? 'en' : ''})</td></tr>
+        <tr><td>Status</td><td><span class="pl-chip st-${p.status}">${STATUS_TXT[p.status]}</span> &nbsp; ${p.totaal ? p.klaar + ' van ' + p.totaal + ' activiteiten afgerond' : 'geen activiteiten'}${p.nok ? ' · <b style="color:#991b1b;">' + p.nok + ' NOK</b>' : ''}</td></tr>
+        <tr><td>Betrokken partijen</td><td>${namen.map((n, i) => `<span class="pl-org${i === 0 ? ' verantw' : ''}">${esc(n)}</span>`).join('')}</td></tr>
+        <tr><td>Voorwaarde vooraf</td><td>${p.voorwaarde ? esc(p.voorwaarde) + (p.gereedOp ? ' &nbsp;<span class="pl-chip st-afgerond">bevestigd op ' + new Date(p.gereedOp).toLocaleDateString('nl-NL') + '</span>' : ' &nbsp;<span class="pl-chip st-nu">nog niet bevestigd</span>') : (p.volgtOp && P[p.volgtOp] ? 'Voorgaand scenario ' + esc(P[p.volgtOp].code) + ' afgerond' : 'Geen')}</td></tr>
+        </table>
+        <div style="margin-top:10px;"><a class="btn btn-outline btn-sm" href="app.html?scenario=${p.id}">Open scenario</a></div>`;
+      if (isBeheerder) {
+        const dt = slotNaarDatum(p.s0);
+        h += `<div class="pl-form"><div style="font-weight:700;">Planning wijzigen <span class="pl-chip" style="background:#fff7ed;color:#9a3412;border:1px solid #fdba74;">alleen beheerder</span></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+            <div><label>Nieuwe startdatum (ma t/m vr)</label><input type="date" id="plNieuweDatum" value="${isoDatum(dt.dt)}" onchange="controleerWijziging()"></div>
+            <div><label>Dagdeel</label><select id="plNieuwDagdeel" onchange="controleerWijziging()"><option value="0" ${dt.dagdeel === 0 ? 'selected' : ''}>ochtend</option><option value="1" ${dt.dagdeel === 1 ? 'selected' : ''}>middag</option></select></div>
+            <div><label>Aantal dagdelen</label><select id="plNieuweDuur" onchange="controleerWijziging()">${[1,2,3,4].map(n => `<option value="${n}" ${n === p.duur ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+          </div>
+          <label>Reden van de wijziging</label><input class="wide" id="plReden" placeholder="Bijv. onderling afgesproken door betrokken partijen">
+          <div id="plControle"></div>
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="plOpslaan" onclick="slaPlanningOp()">Wijzigen (ook bij waarschuwing)</button>
+          ${p.voorwaarde ? `<button class="btn btn-outline btn-sm" onclick="zetVoorwaarde(${p.gereedOp ? 'false' : 'true'})">${p.gereedOp ? 'Bevestiging voorwaarde intrekken' : 'Voorwaarde bevestigen (besluiten aangeleverd)'}</button>` : ''}</div></div>`;
+      }
+      document.getElementById('plModal').innerHTML = h;
+      document.getElementById('plModalBg').style.display = 'flex';
+      if (isBeheerder) controleerWijziging();
+    }
+    function sluitModal() { document.getElementById('plModalBg').style.display = 'none'; modalCode = null; }
+
+    // Waarschuwingen bij een voorgestelde wijziging. Ze blokkeren niets (behalve een weekenddatum).
+    function controleerWijziging() {
+      const p = P[modalCode]; if (!p) return { fout: true };
+      const dStr = document.getElementById('plNieuweDatum').value;
+      const dg = parseInt(document.getElementById('plNieuwDagdeel').value, 10);
+      const duur = parseInt(document.getElementById('plNieuweDuur').value, 10);
+      const el = document.getElementById('plControle'); const knop = document.getElementById('plOpslaan');
+      if (!dStr) { el.innerHTML = '<div class="pl-err">Kies een datum.</div>'; knop.disabled = true; return { fout: true }; }
+      const s0 = slotVan(dStr, dg);
+      if (s0 === null) { el.innerHTML = '<div class="pl-err">Dit is een weekend. Kies een datum van maandag t/m vrijdag.</div>'; knop.disabled = true; return { fout: true }; }
+      knop.disabled = false;
+      const s1 = s0 + duur - 1;
+      const w = [];
+      // 1. Dubbel ingepland: een partij test één scenario tegelijk (Care-Expert uitgezonderd)
+      p.orgIds.forEach(oid => {
+        if (isCE(orgById(oid))) return;
+        Object.values(P).forEach(q => { if (q.id !== p.id && q.orgIds.includes(oid) && q.s0 <= s1 && s0 <= q.s1) w.push(`${esc(orgById(oid).name)} heeft dan ook ${esc(q.code)} (${fmtBereik(q)}).`); });
+      });
+      // 2. Volgorde binnen de flow
+      const vorig = p.volgtOp && P[p.volgtOp];
+      if (vorig && vorig.s1 >= s0) w.push(`Het voorgaande scenario ${esc(vorig.code)} in de flow loopt dan nog tot ${fmtSlot(vorig.s1)}.`);
+      Object.values(P).filter(q => q.volgtOp === p.id && q.s0 <= s1).forEach(q => w.push(`Het volgende scenario ${esc(q.code)} in de flow start al ${fmtSlot(q.s0)}, voordat dit scenario klaar is.`));
+      // 3. Weekgrens en vrijdag
+      if (duur > 1 && Math.floor(s0 / 10) !== Math.floor(s1 / 10)) w.push('Dit scenario loopt over een weekgrens heen (van vrijdag naar maandag).');
+      let opVrijdag = false; for (let k = s0; k <= s1; k++) if (k % 10 >= 8) opVrijdag = true;
+      if (opVrijdag) w.push('Een deel valt op vrijdag. Partijen zijn dan mogelijk niet beschikbaar.');
+      // 4. CIZ-voorwaarde
+      if (p.voorwaarde && /ciz/i.test(p.voorwaarde) && !p.gereedOp) w.push('De indicatiebesluiten van CIZ zijn nog niet bevestigd. Zorg dat ze er zijn vóór de start.');
+      const eindOud = Math.max(...Object.values(P).map(q => q.s1));
+      const eindNieuw = Math.max(...Object.values(P).filter(q => q.id !== p.id).map(q => q.s1), s1);
+      let html = w.length ? w.map(x => `<div class="pl-warn">⚠ ${x}</div>`).join('') : '<div class="pl-ok">✓ Geen waarschuwingen: één scenario tegelijk per partij en de volgorde in de flow blijft gelijk.</div>';
+      html += `<div style="font-size:12px;color:var(--text-muted);margin-top:4px;">Nieuw moment: <b>${fmtSlot(s0)}${duur > 1 ? ' t/m ' + fmtSlot(s1) : ''}</b>. Einde van de ketentest: ${eindNieuw === eindOud ? 'ongewijzigd (' + fmtDatumKort(slotNaarDatum(eindOud).dt) + ')' : 'wijzigt van ' + fmtDatumKort(slotNaarDatum(eindOud).dt) + ' naar ' + fmtDatumKort(slotNaarDatum(eindNieuw).dt)}.</div>`;
+      el.innerHTML = html;
+      return { s0, dStr, dg, duur };
+    }
+
+    async function slaPlanningOp() {
+      const p = P[modalCode]; if (!p || !isBeheerder) return;
+      const c = controleerWijziging(); if (c.fout) return;
+      const reden = (document.getElementById('plReden').value || '').trim();
+      if (!reden) { document.getElementById('plControle').insertAdjacentHTML('beforeend', '<div class="pl-err">Vul een reden in, zodat de wijziging te volgen blijft.</div>'); return; }
+      if (c.dStr === isoDatum(slotNaarDatum(p.s0).dt) && c.dg === slotNaarDatum(p.s0).dagdeel && c.duur === p.duur) { sluitModal(); return; }
+      const knop = document.getElementById('plOpslaan'); knop.disabled = true; knop.textContent = 'Opslaan…';
+      const { error } = await sb.from('scenario_planning').update({ start_datum: c.dStr, start_dagdeel: c.dg, aantal_dagdelen: c.duur, gewijzigd_door: currentUser.id, gewijzigd_op: new Date().toISOString() }).eq('scenario_id', p.id);
+      if (error) { alert('Opslaan is niet gelukt: ' + error.message); knop.disabled = false; knop.textContent = 'Wijzigen (ook bij waarschuwing)'; return; }
+      const oud = slotNaarDatum(p.s0);
+      const { error: logErr } = await sb.from('scenario_planning_log').insert({ scenario_id: p.id, ketentest_id: activeKetentest.id, oud_start_datum: isoDatum(oud.dt), oud_start_dagdeel: oud.dagdeel, nieuw_start_datum: c.dStr, nieuw_start_dagdeel: c.dg, reden, gewijzigd_door: currentUser.id });
+      if (logErr) console.error('Log niet opgeslagen', logErr);
+      sluitModal(); await laadPlanning();
+    }
+
+    async function zetVoorwaarde(gereed) {
+      const p = P[modalCode]; if (!p || !isBeheerder) return;
+      const { error } = await sb.from('scenario_planning').update({ voorwaarde_gereed_op: gereed ? new Date().toISOString() : null, gewijzigd_door: currentUser.id }).eq('scenario_id', p.id);
+      if (error) { alert('Opslaan is niet gelukt: ' + error.message); return; }
+      const id = modalCode; await laadPlanning(); openModal(id);
+    }
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') sluitModal(); });
+  </script>
+</body>
+</html>
