@@ -824,6 +824,36 @@ async function refreshGonogoBadge(orgId, role) {
   }
 }
 
+// Toont in de navigatiebalk een link "Planning" (naast "Voortgang") zodra de
+// actieve ketentest een planning heeft (tabel scenario_planning). Bij ketentesten
+// zonder planning — of als de tabel nog niet bestaat — verschijnt de link niet.
+// Het resultaat wordt per sessie onthouden, zodat dit geen extra aanroep per pagina kost.
+async function toonPlanningLink(ketentestId) {
+  try {
+    if (!ketentestId || document.getElementById('navPlanningLink')) return;
+    const sleutel = 'planning_aanwezig:' + ketentestId;
+    let aanwezig = null;
+    try { aanwezig = sessionStorage.getItem(sleutel); } catch (e) { /* opslag geblokkeerd */ }
+    if (aanwezig === null) {
+      const { count, error } = await sb.from('scenario_planning').select('scenario_id', { count: 'exact', head: true }).eq('ketentest_id', ketentestId);
+      if (error) return;
+      aanwezig = count > 0 ? '1' : '0';
+      try { sessionStorage.setItem(sleutel, aanwezig); } catch (e) { /* negeren */ }
+    }
+    if (aanwezig !== '1') return;
+    const anker = document.querySelector('.topnav a[href="mijn-acties.html"]');
+    if (!anker) return;
+    const a = document.createElement('a');
+    a.href = 'planning.html';
+    a.id = 'navPlanningLink';
+    a.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Planning';
+    if (/planning\.html$/.test(window.location.pathname)) a.classList.add('active');
+    anker.insertAdjacentElement('afterend', a);
+  } catch (e) {
+    console.error('Kon de planninglink niet tonen:', e);
+  }
+}
+
 async function renderActiveKetentestLabel() {
   const el = document.getElementById('ketentestLabel');
   const result = await ensureActiveKetentest();
@@ -845,6 +875,8 @@ async function renderActiveKetentestLabel() {
   // waar de link via navTab() zonder paginaherlaad moet schakelen.
   const slot = document.getElementById('navNotifBerichtenSlot');
   if (slot) slot.innerHTML = notifBerichtenLinkHtml(result.active.model, typeof navTab === 'function');
+
+  toonPlanningLink(result.active.id);
 
   return result.active;
 }
