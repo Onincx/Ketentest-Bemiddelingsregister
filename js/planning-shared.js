@@ -43,6 +43,13 @@ function planSlotNaarDatum(ctx, idx) {
 }
 function planFmtDatumKort(dt) { return PLAN_DAGNAMEN[dt.getDay()] + ' ' + dt.getDate() + ' ' + PLAN_MAANDEN[dt.getMonth()]; }
 function planFmtSlot(ctx, idx) { const s = planSlotNaarDatum(ctx, idx); return planFmtDatumKort(s.dt) + ' ' + (s.dagdeel === 0 ? 'ochtend' : 'middag'); }
+// Compacte tekst voor het gepland moment: "ma 1 mrt hele dag", "di 2 mrt middag" of "ma 1 mrt middag – di 2 mrt ochtend".
+function planBereik(ctx, s0, s1) {
+  if (s1 <= s0) return planFmtSlot(ctx, s0);
+  const a = planSlotNaarDatum(ctx, s0), b = planSlotNaarDatum(ctx, s1);
+  if (a.dt.getTime() === b.dt.getTime()) return planFmtDatumKort(a.dt) + (a.dagdeel === 0 && b.dagdeel === 1 ? ' hele dag' : '');
+  return planFmtSlot(ctx, s0) + ' – ' + planFmtSlot(ctx, s1);
+}
 function planNuIdx(ctx) {
   const nu = ctx.proef ? new Date(ctx.proef.getFullYear(), ctx.proef.getMonth(), ctx.proef.getDate(), 9, 0) : new Date();
   const dow = (nu.getDay() + 6) % 7;
@@ -63,8 +70,8 @@ function planningInfo(ctx, scenarioId, stats) {
   else if (stats.begonnen > 0) status = 'bezig';
   else if (s0 <= ctx.nuIdx) status = 'nu';
   else status = 'gepland';
-  return { id: scenarioId, rij: r, s0, s1, duur, status, volgtOp: r.volgt_op_scenario_id, voorwaarde: r.voorwaarde, gereedOp: r.voorwaarde_gereed_op,
-    bereik: duur > 1 ? planFmtSlot(ctx, s0) + ' t/m ' + planFmtSlot(ctx, s1) : planFmtSlot(ctx, s0) };
+  return { id: scenarioId, rij: r, s0, s1, duur, status, volgtOp: r.volgt_op_scenario_id,
+    bereik: planBereik(ctx, s0, s1) };
 }
 // Telt de activiteiten van een scenario; resultaten als map activity_id -> 'ok' | 'nok' | 'skip' | 'open'
 function planningStats(scenarioId, activiteiten, resultaatPerActiviteit) {
