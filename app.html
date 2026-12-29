@@ -254,6 +254,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script src="js/supabase-config.js?v=56"></script>
+  <script src="js/planning-shared.js?v=1"></script>
   <script>
     function esc(s) { return (s == null ? '' : String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
 
@@ -353,6 +354,33 @@
     })();
 
     let flowNodes = [], flowEdges = [], scenarioFlowMap = {};
+    let planCtx = null; // planning van de actieve ketentest (null = geen planning)
+
+    // Planning van één scenario (gepland moment + status), of null als er geen planning is.
+    function planningInfoVoor(scId) {
+      if (!planCtx || !planCtx.rijen[scId]) return null;
+      const map = {};
+      activities.filter(a => a.scenario_id === scId).forEach(a => { map[a.id] = results[a.id]?.result || 'open'; });
+      return planningInfo(planCtx, scId, planningStats(scId, activities, map));
+    }
+    function planningChipHtml(scId) {
+      const p = planningInfoVoor(scId); if (!p) return '';
+      const [bg, fg] = PLAN_STATUS_KLEUR[p.status];
+      return ` <span style="display:inline-flex; align-items:center; gap:3px; background:${bg}; color:${fg}; border-radius:99px; padding:1px 9px; font-size:10.5px; font-weight:700; white-space:nowrap; vertical-align:middle;" title="Gepland: ${p.bereik} — ${PLAN_STATUS_TXT[p.status]}">📅 ${p.bereik}</span>`;
+    }
+    function planningBlokHtml(scId) {
+      const p = planningInfoVoor(scId); if (!p) return '';
+      const [bg, fg] = PLAN_STATUS_KLEUR[p.status];
+      const vw = p.voorwaarde ? `${p.voorwaarde} ${p.gereedOp ? '<span style="background:#bbf7d0;color:#166534;border-radius:4px;padding:0 6px;font-size:11px;font-weight:600;">bevestigd</span>' : '<span style="background:#fde68a;color:#92400e;border-radius:4px;padding:0 6px;font-size:11px;font-weight:600;">nog niet bevestigd</span>'}`
+        : (p.volgtOp && planCtx.rijen[p.volgtOp] ? 'Voorgaand scenario in de flow afgerond' : '');
+      return `<div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; margin:10px 0 4px; padding:8px 12px; background:#f8faf8; border:1px solid var(--border); border-radius:var(--radius); font-size:12.5px;">
+        <span style="font-weight:700;">📅 Planning</span>
+        <span><b>${p.bereik}</b> (${p.duur} dagdeel${p.duur > 1 ? 'en' : ''})</span>
+        <span style="background:${bg}; color:${fg}; border-radius:4px; padding:0 8px; font-size:11.5px; font-weight:600;">${PLAN_STATUS_TXT[p.status]}</span>
+        ${vw ? `<span style="color:var(--text-muted);">Voorwaarde vooraf: ${vw}</span>` : ''}
+        <a href="planning.html?scenario=${scId}" style="margin-left:auto; font-size:12px;">Bekijk in planning →</a>
+      </div>`;
+    }
 
     async function loadData() {
       if (!activeKetentest) return;
@@ -364,6 +392,7 @@
       // rest nog bezig is). Voorheen liep dit als een keten van ~7
       // opeenvolgende netwerkstappen, waarvan de meeste onafhankelijk waren.
       const pOrgs = sb.from('organisations').select('*');
+      const pPlanning = planningLaad(kid);
       const pGroepen = Promise.all([
         sb.from('kenmerk_groepen').select('*').order('volgorde'),
         sb.from('kenmerk_groep_ketentesten').select('groep_id').eq('ketentest_id', kid),
@@ -423,6 +452,7 @@
       await pGroepen;
       const [r, fn, fe, fl, bv, kd, zk, fp, ecv, ecg, kua, kpc, ig, izz, fbsn] = onafhankelijk;
       allOrgs = orgRes.data || [];
+      planCtx = await pPlanning;
 
       // Derde golf: hangt af van uitkomsten van de vorige (vraag-id's, instantie-id's).
       const entryCriteriaVraagIds = (ecv.data || []).map(v => v.id);
@@ -1762,7 +1792,7 @@
         return `<div class="sc-row status-${status}" id="sc-${s.id}" onclick="toggleScenario('${s.id}', event)"
           style="border-left-color: ${tileColor.bg};">
           <span class="sc-row-code" style="color:${tileColor.bg};">${s.code}</span>
-          <span class="sc-row-title">${s.title}${isStartVanFlow(s.id) ? ` <span style="display:inline-flex; align-items:center; gap:3px; background:#ede9fe; color:#5b21b6; border:1px solid #ddd6fe; border-radius:99px; padding:1px 9px; font-size:10.5px; font-weight:700; white-space:nowrap; vertical-align:middle;" title="Dit scenario is het startscenario van een flow">🚩 Start</span>` : ''}</span>
+          <span class="sc-row-title">${s.title}${isStartVanFlow(s.id) ? ` <span style="display:inline-flex; align-items:center; gap:3px; background:#ede9fe; color:#5b21b6; border:1px solid #ddd6fe; border-radius:99px; padding:1px 9px; font-size:10.5px; font-weight:700; white-space:nowrap; vertical-align:middle;" title="Dit scenario is het startscenario van een flow">🚩 Start</span>` : ''}${planningChipHtml(s.id)}</span>
           <span class="badge badge-${status}" style="flex-shrink:0;">${statusLabel}</span>
           <div class="sc-row-flow">${scenarioFlowMap[s.id] ? `<a href="flow.html?flow=${scenarioFlowMap[s.id].id}" target="_blank" onclick="event.stopPropagation()" title="Open flow: ${flowLabel(scenarioFlowMap[s.id])}">🔗 Flow ${scenarioFlowMap[s.id].nummer}</a>` : ''}</div>
           <div class="sc-row-bar-wrap">
@@ -1963,6 +1993,7 @@
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#39870c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
               <span style="font-size:11px; font-weight:600; color:#39870c;">Onderdeel van flow</span>
             </div>${renderFlowVolgorde(s.id)}</div>` : ''}
+          ${planningBlokHtml(s.id)}
           ${s.description ? `<p style="font-size:13px; color:var(--text-muted); margin:8px 0;">${s.description}</p>` : ''}
           ${renderNotifLabels(getScenarioNotificaties(s.id), s.id)}
           ${renderBerichtLabels(getScenarioBerichten(s.id))}

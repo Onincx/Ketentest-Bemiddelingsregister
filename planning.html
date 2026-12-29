@@ -168,6 +168,7 @@
   <div class="pl-modal-bg" id="plModalBg" onclick="if(event.target===this) sluitModal()"><div class="pl-modal" id="plModal"></div></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script src="js/supabase-config.js?v=56"></script>
+  <script src="js/planning-shared.js?v=1"></script>
   <script>
     let currentUser = null, currentProfile = null, activeKetentest = null, myOrgId = null, isBeheerder = false;
     let orgs = [], scenarios = [], planning = [], activities = [], results = {}, flows = [], flowNodes = [], logRijen = [];
@@ -277,6 +278,8 @@
       const banner = document.getElementById('plProefBanner');
       if (proefDatum) { banner.style.display = ''; banner.textContent = 'Voorbeeldweergave: de pagina toont de stand alsof het ' + fmtDatumLang(proefDatum) + ' is (uit de adresregel te halen met ?vandaag=). Er wordt niets opgeslagen.'; }
       else banner.style.display = 'none';
+      const openId = new URLSearchParams(window.location.search).get('scenario');
+      if (openId && P[openId] && !window.__planningModalGeopend) { window.__planningModalGeopend = true; openModal(openId); }
     }
 
     function bouwPlanningData() {
@@ -358,13 +361,15 @@
       const achter = lijst.filter(p => p.status === 'achter');
       const einde = Math.max(...lijst.map(p => p.s1));
       const eindDatum = slotNaarDatum(einde).dt;
+      const vw = planningVerwachtEinde(lijst.map(x => ({ id: x.id, s0: x.s0, s1: x.s1, duur: x.duur, status: x.status, volgtOp: x.volgtOp })), nuIdx);
+      const verwachtLater = vw.verwachtEinde > vw.geplandEinde;
       const toekomstig = lijst.filter(p => p.status !== 'afgerond' && p.s0 >= nuIdx).sort((a, b) => a.s0 - b.s0 || a.code.localeCompare(b.code))[0];
       const gebruikt = new Set(); lijst.forEach(p => { for (let k = p.s0; k <= p.s1; k++) gebruikt.add(k); });
       const dagdelenTot = gebruikt.size;
       document.getElementById('plKpis').innerHTML = `
         <div class="pl-kpi"><div class="l">Voortgang</div><div class="v">${afgerond} van ${lijst.length}</div><div class="s">scenario's afgerond</div></div>
         <div class="pl-kpi ${achter.length ? 'rood' : 'groen'}"><div class="l">Stand t.o.v. planning</div><div class="v">${achter.length ? achter.length + ' achter' : 'Op schema'}</div><div class="s">${achter.length ? esc(achter.slice(0, 3).map(p => p.code).join(', ')) + (achter.length > 3 ? ' …' : '') + ' loopt achter' : 'geen scenario loopt achter'}</div></div>
-        <div class="pl-kpi"><div class="l">Einde volgens planning</div><div class="v">${fmtDatumKort(eindDatum)}</div><div class="s">${dagdelenTot} dagdelen testwerk in ${aantalWeken} weken</div></div>
+        <div class="pl-kpi ${verwachtLater ? 'rood' : ''}"><div class="l">${verwachtLater ? 'Verwacht einde' : 'Einde volgens planning'}</div><div class="v">${verwachtLater ? fmtDatumKort(slotNaarDatum(vw.verwachtEinde).dt) : fmtDatumKort(eindDatum)}</div><div class="s">${verwachtLater ? 'planning: ' + fmtDatumKort(eindDatum) + ' · indicatie door achterstand' : dagdelenTot + ' dagdelen testwerk in ' + aantalWeken + ' weken'}</div></div>
         <div class="pl-kpi"><div class="l">Eerstvolgende</div><div class="v" style="font-size:17px;">${toekomstig ? esc(toekomstig.code) : '—'}</div><div class="s">${toekomstig ? fmtSlot(toekomstig.s0) : 'geen scenario\'s meer gepland'}</div></div>`;
     }
 
@@ -453,7 +458,7 @@
       });
       if (!rijen.length) h += '<tr><td colspan="8" style="color:var(--text-muted);padding:14px;">Geen scenario\'s voor deze selectie.</td></tr>';
       h += '</tbody></table>';
-      if (weergave === 'mijn') h = `<div class="pl-note" style="margin:0 0 10px;">Dit zijn de scenario's waaraan jouw organisatie deelneemt, op volgorde van datum. Zorg dat jouw organisatie in deze dagdelen testcapaciteit beschikbaar heeft.</div>` + h;
+      if (weergave === 'mijn') h = `<div class="pl-note" style="margin:0 0 10px;">Dit zijn de scenario's waaraan jouw organisatie deelneemt, op volgorde van datum. Zorg dat jouw organisatie in deze dagdelen testcapaciteit beschikbaar heeft. &nbsp;<button class="btn btn-outline btn-sm" onclick="exporteerIcs()">📅 Zet in mijn agenda (.ics)</button></div>` + h;
       document.getElementById('plHoofd').innerHTML = h;
     }
 
@@ -464,6 +469,29 @@
         ? '<table class="pl-lijst"><thead><tr><th>Wanneer gewijzigd</th><th>Scenario</th><th>Van</th><th>Naar</th><th>Reden</th></tr></thead><tbody>' +
           logRijen.map(l => `<tr><td>${new Date(l.gewijzigd_op).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td><td><b>${esc(scNaam(l.scenario_id))}</b></td><td>${fmtOudNieuw(l.oud_start_datum, l.oud_start_dagdeel)}</td><td>${fmtOudNieuw(l.nieuw_start_datum, l.nieuw_start_dagdeel)}</td><td>${esc(l.reden || '')}</td></tr>`).join('') + '</tbody></table>'
         : '<span style="color:var(--text-muted);">De planning is nog niet gewijzigd ten opzichte van het voorstel.</span>';
+    }
+
+
+    // Agenda-bestand (.ics) met de eigen scenario's; ochtend 08:30-12:30, middag 13:00-17:00 (lokale tijd).
+    function exporteerIcs() {
+      const rijen = Object.values(P).filter(passendFilter).sort((a, b) => a.s0 - b.s0);
+      const f = (dt, uur, min) => dt.getFullYear() + String(dt.getMonth() + 1).padStart(2, '0') + String(dt.getDate()).padStart(2, '0') + 'T' + String(uur).padStart(2, '0') + String(min).padStart(2, '0') + '00';
+      const tekst = s => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+      const nu = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+      let ics = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Ketentestmonitor//Planning//NL\r\nCALSCALE:GREGORIAN\r\n';
+      rijen.forEach(p => {
+        const a = slotNaarDatum(p.s0), b = slotNaarDatum(p.s1);
+        const beschrijving = 'Partijen: ' + partijenNamen(p).join(', ') + (p.voorwaarde ? '\nVoorwaarde vooraf: ' + p.voorwaarde : '') + '\nPlanning: ' + window.location.origin + window.location.pathname.replace(/[^/]*$/, '') + 'planning.html?scenario=' + p.id;
+        ics += 'BEGIN:VEVENT\r\nUID:' + p.id + '@ketentestmonitor\r\nDTSTAMP:' + nu + '\r\n'
+          + 'DTSTART:' + f(a.dt, a.dagdeel === 0 ? 8 : 13, a.dagdeel === 0 ? 30 : 0) + '\r\n'
+          + 'DTEND:' + f(b.dt, b.dagdeel === 0 ? 12 : 17, b.dagdeel === 0 ? 30 : 0) + '\r\n'
+          + 'SUMMARY:' + tekst('Ketentest ' + p.code + ' – ' + p.titel) + '\r\n'
+          + 'DESCRIPTION:' + tekst(beschrijving) + '\r\nEND:VEVENT\r\n';
+      });
+      ics += 'END:VCALENDAR\r\n';
+      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'ketentest-planning.ics';
+      document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 2000);
     }
 
     // ---------- detail + wijzigen (beheerder) ----------
