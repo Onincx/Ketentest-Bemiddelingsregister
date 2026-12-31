@@ -176,7 +176,7 @@
       </div>
       <div style="margin-bottom:12px; display:flex; flex-wrap:wrap; gap:10px;">
         <input type="text" id="userSearch" placeholder="Zoek op naam, e-mail of organisatie..." oninput="renderUsers()" style="width:320px; max-width:100%; padding:8px 12px; border:1px solid var(--border); border-radius:var(--radius); font-size:13px;">
-        <select id="userKetentestFilter" onchange="renderUsers()" title="Filter op gekoppelde ketentest" style="padding:8px 12px; border:1px solid var(--border); border-radius:var(--radius); font-size:13px; min-width:220px;"><option value="">Alle ketentesten</option></select>
+        <select id="userKetentestFilter" onchange="renderUsers()" title="Filter op gekoppelde ketentest" style="width:auto; padding:8px 12px; border:1px solid var(--border); border-radius:var(--radius); font-size:13px; min-width:220px;"><option value="">Alle ketentesten</option></select>
       </div>
       <div class="card" style="padding:0;">
         <div class="table-wrap">
@@ -5118,7 +5118,7 @@
               ? ((meekijkOrgsByUser[u.id] || []).length ? meekijkOrgsByUser[u.id].sort().map(n => `<span class="org-badge">${n}</span>`).join(' ') : '<span style="color:var(--text-muted); font-size:12px;">Nog geen organisaties gekoppeld</span>')
               : (u.organisations?.name ? `<span class="org-badge">${u.organisations.name}</span>` : '—')}</td>
         <td><span class="badge badge-${u.role}">${u.role === 'admin' ? 'Beheerder' : u.role === 'manager' ? 'Manager' : u.role === 'softwareleverancier' ? 'Softwareleverancier' : 'Gebruiker'}</span></td>
-        <td>${(ketentestIdsByUser[u.id] || []).map(id => ketentests.find(k => k.id === id)?.naam).filter(Boolean).sort().map(n => `<span class="org-badge">${n}</span>`).join(' ') || '<span style="color:var(--text-muted); font-size:12px;">Geen</span>'}</td>
+        <td style="max-width:190px;"><div style="display:flex; flex-direction:column; align-items:flex-start; gap:3px;">${(ketentestIdsByUser[u.id] || []).map(id => ketentests.find(k => k.id === id)?.naam).filter(Boolean).sort().map(n => `<span class="org-badge" style="font-size:11px; padding:1px 8px; line-height:1.3; white-space:normal;">${n}</span>`).join('') || '<span style="color:var(--text-muted); font-size:12px;">Geen</span>'}</div></td>
         <td><span class="badge ${u.activated ? 'badge-ok' : 'badge-open'}">${u.activated ? 'Actief' : 'Uitgenodigd'}</span></td>
         <td style="font-size:12px; color:var(--text-muted);">${u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleString('nl-NL') : 'Nooit ingelogd'}</td>
         <td style="text-align:right; white-space:nowrap;">
