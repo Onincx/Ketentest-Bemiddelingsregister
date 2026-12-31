@@ -426,6 +426,9 @@ async function ensureActiveKetentest() {
   }
 
   ontwerpSynchroniseer(active, all);
+  // Deelname kan per ketentest worden uitgezet (kolom deelname_zichtbaar).
+  // Bestaat de kolom nog niet, dan blijft Deelname gewoon zichtbaar.
+  window.deelnameZichtbaar = active.deelname_zichtbaar !== false;
   return { active, all };
 }
 
@@ -854,6 +857,14 @@ async function toonPlanningLink(ketentestId) {
   }
 }
 
+// Verbergt de Deelname-link in de navigatie als Deelname voor de actieve
+// ketentest is uitgezet, en stuurt de Deelname-pagina zelf terug naar Home.
+function verbergDeelnameAlsUitgezet(active) {
+  if (!active || active.deelname_zichtbaar !== false) return;
+  document.querySelectorAll('a[href="deelname.html"]').forEach(a => a.remove());
+  if (/deelname\.html$/.test(window.location.pathname)) window.location.replace('home.html');
+}
+
 async function renderActiveKetentestLabel() {
   const el = document.getElementById('ketentestLabel');
   const result = await ensureActiveKetentest();
@@ -877,6 +888,7 @@ async function renderActiveKetentestLabel() {
   if (slot) slot.innerHTML = notifBerichtenLinkHtml(result.active.model, typeof navTab === 'function');
 
   toonPlanningLink(result.active.id);
+  verbergDeelnameAlsUitgezet(result.active);
 
   return result.active;
 }
