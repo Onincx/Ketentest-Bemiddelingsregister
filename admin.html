@@ -885,6 +885,7 @@
           <p style="font-size:11px; color:var(--text-muted); margin-top:6px;">Zolang dit moment nog niet is bereikt, kunnen gewone gebruikers nog geen activiteiten op OK/NOK zetten. Leeg laten = geen beperking.</p>
         </div>
         <div class="form-group">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" id="ketentestDeelname" style="width:auto;" checked> Deelname (flows wel/niet opnemen) tonen aan gebruikers</label>
           <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" id="ketentestNieuwOntwerp" style="width:auto;"> Nieuw ontwerp (huisstijl) tonen aan gebruikers</label>
           <p style="font-size:11px; color:var(--text-muted); margin-top:6px;">Uit = gebruikers zien de huidige vormgeving. Aan = alle gebruikers van deze ketentest zien het nieuwe ontwerp. Zelf eerst bekijken? Open een pagina met <code>?ontwerp=nieuw</code> achter de URL (geldt alleen in jouw browsersessie; <code>?ontwerp=oud</code> zet het weer uit).</p>
         </div>
@@ -1431,7 +1432,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
-  <script src="js/supabase-config.js?v=56"></script>
+  <script src="js/supabase-config.js?v=57"></script>
   <script>
     function esc(s) { return (s == null ? '' : String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
 
@@ -4626,6 +4627,7 @@
       document.getElementById('ketentestModel').value = 'netwerkmodel';
       document.getElementById('ketentestStartOp').value = '';
       document.getElementById('ketentestNieuwOntwerp').checked = false;
+      document.getElementById('ketentestDeelname').checked = true;
       document.getElementById('modalKetentestTitle').textContent = 'Ketentest toevoegen';
       document.getElementById('alertKetentest').style.display = 'none';
       document.getElementById('ketentestBeheerSectie').style.display = 'none';
@@ -4644,6 +4646,7 @@
       document.getElementById('ketentestModel').value = k.model || 'netwerkmodel';
       document.getElementById('ketentestStartOp').value = k.start_op ? toDatetimeLocalValue(k.start_op) : '';
       document.getElementById('ketentestNieuwOntwerp').checked = !!k.nieuw_ontwerp;
+      document.getElementById('ketentestDeelname').checked = k.deelname_zichtbaar !== false;
       document.getElementById('modalKetentestTitle').textContent = 'Ketentest wijzigen';
       document.getElementById('alertKetentest').style.display = 'none';
 
@@ -4829,6 +4832,14 @@
       }
       const velden = { naam, model, start_op };
       if (heeftOntwerpKolom) velden.nieuw_ontwerp = nieuwOntwerp;
+      // De kolom deelname_zichtbaar bestaat pas na sql/ketentest-deelname-setup.sql.
+      const deelnameZichtbaar = document.getElementById('ketentestDeelname').checked;
+      const heeftDeelnameKolom = ketentests.some(k => 'deelname_zichtbaar' in k);
+      if (heeftDeelnameKolom) velden.deelname_zichtbaar = deelnameZichtbaar;
+      else if (!deelnameZichtbaar) {
+        showAlert('Voer eerst het SQL-script ketentest-deelname-setup.sql uit in Supabase; daarna kun je Deelname verbergen.', 'error', 'alertKetentest');
+        return;
+      }
 
       let dbError, newKetentestId = null;
       if (id) {

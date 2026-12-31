@@ -295,7 +295,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="js/supabase-config.js?v=56"></script>
+  <script src="js/supabase-config.js?v=57"></script>
   <script src="js/planning-shared.js?v=1"></script>
   <script>
     let currentUser = null, currentProfile = null, effectiefOrgId = null;
@@ -328,6 +328,11 @@
 
       await renderActiveKetentestLabel();
       const result = await ensureActiveKetentest();
+      if (window.deelnameZichtbaar === false) {
+        const vb = document.getElementById('dashsub-btn-voorbereiding'); if (vb) vb.style.display = 'none';
+        const vp = document.getElementById('dashsub-voorbereiding'); if (vp) vp.style.display = 'none';
+        try { showDashSubTab('ketentest'); } catch (e) {}
+      }
       if (!result) return;
       activeKetentest = result.active;
 

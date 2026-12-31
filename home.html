@@ -97,7 +97,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="js/supabase-config.js?v=56"></script>
+  <script src="js/supabase-config.js?v=57"></script>
   <script>
     function esc(s) { return (s == null ? '' : String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\"/g,'&quot;'); }
     let currentUser = null, currentProfile = null, effectiefOrgId = null;
@@ -174,7 +174,8 @@
     }
 
     function renderHomeTegels(role, model) {
-      const { algemeen, managerAdmin, beheer } = bouwTegels(model);
+      let { algemeen, managerAdmin, beheer } = bouwTegels(model);
+      if (window.deelnameZichtbaar === false) { algemeen = algemeen.filter(t => t.titel !== 'Deelname'); managerAdmin = managerAdmin.filter(t => t.titel !== 'Deelname'); }
       if (role === 'softwareleverancier') {
         // Deze rol is overal alleen-lezen en kijkt altijd naar de op dat
         // moment gekozen organisatie (schakelaar in de navigatiebalk) —
