@@ -174,13 +174,14 @@
           <div id="userStatUitgenodigd" style="font-size:26px; font-weight:700; color:var(--warning); margin-top:4px;">—</div>
         </div>
       </div>
-      <div style="margin-bottom:12px; max-width:320px;">
-        <input type="text" id="userSearch" placeholder="Zoek op naam, e-mail of organisatie..." oninput="renderUsers()" style="width:100%; padding:8px 12px; border:1px solid var(--border); border-radius:var(--radius); font-size:13px;">
+      <div style="margin-bottom:12px; display:flex; flex-wrap:wrap; gap:10px;">
+        <input type="text" id="userSearch" placeholder="Zoek op naam, e-mail of organisatie..." oninput="renderUsers()" style="width:320px; max-width:100%; padding:8px 12px; border:1px solid var(--border); border-radius:var(--radius); font-size:13px;">
+        <select id="userKetentestFilter" onchange="renderUsers()" title="Filter op gekoppelde ketentest" style="padding:8px 12px; border:1px solid var(--border); border-radius:var(--radius); font-size:13px; min-width:220px;"><option value="">Alle ketentesten</option></select>
       </div>
       <div class="card" style="padding:0;">
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Naam</th><th>Inlognaam</th><th>Organisatie</th><th>Rol</th><th>Status</th><th>Laatst ingelogd</th><th></th></tr></thead>
+            <thead><tr><th>Naam</th><th>Inlognaam</th><th>Organisatie</th><th>Rol</th><th>Ketentesten</th><th>Status</th><th>Laatst ingelogd</th><th></th></tr></thead>
             <tbody id="userTable"><tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:32px;">Laden...</td></tr></tbody>
           </table>
         </div>
@@ -1609,14 +1610,18 @@
       return orgs.filter(o => toegestaan.has(o.id));
     }
     let meekijkOrgsByUser = {}; // user_id -> array van organisatienamen
+    let ketentestIdsByUser = {}; // user_id -> array van ketentest-id's waaraan de gebruiker is gekoppeld
 
     async function loadUsers() {
       // De drie queries zijn onafhankelijk van elkaar en lopen daarom tegelijk.
-      const [{ data }, { data: loginData, error: loginError }, { data: meekijkData }] = await Promise.all([
+      const [{ data }, { data: loginData, error: loginError }, { data: meekijkData }, toegangRes] = await Promise.all([
         sb.from('users').select('*, organisations(name)').order('email'),
         sb.rpc('get_users_with_last_login'),
         sb.from('meekijk_organisaties').select('user_id, organisations(name)'),
+        fetchAllRows((from, to) => sb.from('user_ketentest_access').select('user_id, ketentest_id').order('user_id').order('ketentest_id').range(from, to)),
       ]);
+      ketentestIdsByUser = {};
+      (toegangRes?.data || []).forEach(a => { (ketentestIdsByUser[a.user_id] ??= []).push(a.ketentest_id); });
       users = data || [];
 
       if (!loginError && loginData) {
@@ -5075,28 +5080,35 @@
       const orgSel = document.getElementById('userOrg');
       orgSel.innerHTML = '<option value="">Selecteer organisatie...</option>' + orgs.map(o => `<option value="${o.id}">${o.name}</option>`).join('');
 
-      // Statistieken bovenaan: altijd op basis van álle gebruikers, niet
-      // beïnvloed door het zoekveld hieronder.
-      const aantalActief = users.filter(u => u.activated).length;
-      document.getElementById('userStatTotal').textContent = users.length;
+      // Ketentest-filter: keuzelijst vullen (huidige keuze blijft behouden)
+      const ktSel = document.getElementById('userKetentestFilter');
+      const gekozenKt = ktSel.value;
+      ktSel.innerHTML = '<option value="">Alle ketentesten</option>' + ketentests.map(k => `<option value="${k.id}">${k.naam}</option>`).join('');
+      ktSel.value = ketentests.some(k => k.id === gekozenKt) ? gekozenKt : '';
+      const ktFilter = ktSel.value;
+      const perKt = ktFilter ? users.filter(u => (ketentestIdsByUser[u.id] || []).includes(ktFilter)) : users;
+
+      // Statistieken bovenaan: volgen het ketentest-filter, niet het zoekveld hieronder.
+      const aantalActief = perKt.filter(u => u.activated).length;
+      document.getElementById('userStatTotal').textContent = perKt.length;
       document.getElementById('userStatActief').textContent = aantalActief;
-      document.getElementById('userStatUitgenodigd').textContent = users.length - aantalActief;
+      document.getElementById('userStatUitgenodigd').textContent = perKt.length - aantalActief;
 
       const term = (document.getElementById('userSearch')?.value || '').toLowerCase().trim();
       const filtered = term
-        ? users.filter(u =>
+        ? perKt.filter(u =>
             (u.name || '').toLowerCase().includes(term) ||
             (u.email || '').toLowerCase().includes(term) ||
             (u.organisations?.name || '').toLowerCase().includes(term) ||
             (meekijkOrgsByUser[u.id] || []).some(n => n.toLowerCase().includes(term)))
-        : users;
+        : perKt;
 
       if (!users.length) {
-        tb.innerHTML = '<tr><td colspan="7"><div class="empty-state"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><p>Nog geen gebruikers uitgenodigd.</p></div></td></tr>';
+        tb.innerHTML = '<tr><td colspan="8"><div class="empty-state"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><p>Nog geen gebruikers uitgenodigd.</p></div></td></tr>';
         return;
       }
       if (!filtered.length) {
-        tb.innerHTML = `<tr><td colspan="7"><div class="empty-state"><p>Geen gebruikers gevonden voor "${term}".</p></div></td></tr>`;
+        tb.innerHTML = `<tr><td colspan="8"><div class="empty-state"><p>${term ? `Geen gebruikers gevonden voor "${term}".` : 'Geen gebruikers gekoppeld aan deze ketentest.'}</p></div></td></tr>`;
         return;
       }
       tb.innerHTML = filtered.map(u => `<tr>
@@ -5106,6 +5118,7 @@
               ? ((meekijkOrgsByUser[u.id] || []).length ? meekijkOrgsByUser[u.id].sort().map(n => `<span class="org-badge">${n}</span>`).join(' ') : '<span style="color:var(--text-muted); font-size:12px;">Nog geen organisaties gekoppeld</span>')
               : (u.organisations?.name ? `<span class="org-badge">${u.organisations.name}</span>` : '—')}</td>
         <td><span class="badge badge-${u.role}">${u.role === 'admin' ? 'Beheerder' : u.role === 'manager' ? 'Manager' : u.role === 'softwareleverancier' ? 'Softwareleverancier' : 'Gebruiker'}</span></td>
+        <td>${(ketentestIdsByUser[u.id] || []).map(id => ketentests.find(k => k.id === id)?.naam).filter(Boolean).sort().map(n => `<span class="org-badge">${n}</span>`).join(' ') || '<span style="color:var(--text-muted); font-size:12px;">Geen</span>'}</td>
         <td><span class="badge ${u.activated ? 'badge-ok' : 'badge-open'}">${u.activated ? 'Actief' : 'Uitgenodigd'}</span></td>
         <td style="font-size:12px; color:var(--text-muted);">${u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleString('nl-NL') : 'Nooit ingelogd'}</td>
         <td style="text-align:right; white-space:nowrap;">
