@@ -564,6 +564,8 @@
     // hier samen).
     function renderIndicatiebesluitBlok(scenarioId) {
       try {
+        // Estafette-ketentesten (bijv. iPgb 2.4): eenvoudig blok 'Algemeen' (Clientnaam + Fictief BSN), onafhankelijk van flows
+        if (activeKetentest?.model === 'estafettemodel') return renderAlgemeenBlokSimpel(scenarioId);
         return renderIndicatiebesluitBlokInner(scenarioId);
       } catch (err) {
         console.error('Fout bij renderen van Indicatiebesluit-blok voor scenario', scenarioId, ':', err);
@@ -595,6 +597,62 @@
       ].filter(([, w]) => w);
       return kader(`<div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; margin-bottom:8px;">${kop}</div>
         <div style="display:flex; flex-wrap:wrap; gap:6px 18px; font-size:12px;">${velden.map(([l, w]) => `<span>${esc(l)}: <strong>${esc(w)}</strong></span>`).join('')}</div>`);
+    }
+
+    // Eenvoudig 'Algemeen'-blok: Clientnaam (= scenariocode, automatisch) en Fictief BSN. Het BSN wordt in dezelfde tabel
+    // (indicatiebesluiten, kolom fictief_bsn) bewaard; andere kolommen blijven leeg.
+    function renderAlgemeenBlokSimpel(scenarioId) {
+      const scenario = scenarios.find(s => s.id === scenarioId);
+      const bestaand = indicatiebesluiten.find(x => x.scenario_id === scenarioId);
+      const betrokken = isBetrokkenBijScenario(scenarioId) || currentProfile?.role === 'admin';
+      const editKey = `algemeen-${scenarioId}`;
+      const kopStijl = 'font-size:10px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em;';
+      const kaderStijl = 'margin:8px 0; padding:8px 14px; background:#eef2ff; border:1px solid #c7d2fe; border-radius:var(--radius);';
+      if (!kenmerkEditMode.has(editKey)) {
+        return `<div style="${kaderStijl} display:flex; align-items:center; justify-content:space-between; gap:12px;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px; font-size:12px;">
+            <span style="${kopStijl}">Algemeen</span>
+            <span>Clientnaam: <strong>${esc(scenario?.code || '—')}</strong></span>
+            <span>Fictief BSN: <strong>${esc(bestaand?.fictief_bsn || '—')}</strong></span>
+          </div>
+          ${betrokken ? `<button class="btn btn-ghost btn-sm btn-icon" onclick="toggleKenmerkEditMode('${editKey}','${scenarioId}',true)" title="Bewerken">${ICOON_POTLOOD}</button>` : ''}
+        </div>`;
+      }
+      const verantwOrgId = bepaalVerantwZorgkantoorOrgId(scenarioId);
+      const gebruikt = new Set(indicatiebesluiten.filter(x => x.scenario_id !== scenarioId && x.fictief_bsn).map(x => x.fictief_bsn));
+      const opties = [...new Set(kerngegevensFictieveBsn
+        .filter(b => !verantwOrgId || b.organisation_id === verantwOrgId)
+        .map(b => b.bsn))]
+        .filter(bsn => !gebruikt.has(bsn) || bsn === bestaand?.fictief_bsn);
+      const labelStijl = 'font-size:10px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.03em; display:block; margin-bottom:2px;';
+      const veldStijl = 'width:100%; padding:6px 8px; border:1px solid var(--border); border-radius:6px; font-size:13px;';
+      return `<div style="${kaderStijl} padding:14px;">
+        <p style="${kopStijl} margin-bottom:12px;">Algemeen</p>
+        <div id="algemeenAlert-${scenarioId}" class="alert" style="display:none; margin-bottom:10px;"></div>
+        <div style="display:flex; flex-wrap:wrap; gap:14px; margin-bottom:14px;">
+          <div style="width:190px;"><label style="${labelStijl}">Clientnaam</label><input type="text" value="${esc(scenario?.code || '')}" disabled style="${veldStijl} background:var(--surface); color:var(--text-muted);"></div>
+          <div style="width:190px;"><label style="${labelStijl}">Fictief BSN</label><select id="algFictiefBsn-${scenarioId}" style="${veldStijl}"><option value="">${opties.length ? '— kies —' : '— geen BSN\'s beschikbaar —'}</option>${opties.map(b => `<option value="${esc(b)}" ${b === bestaand?.fictief_bsn ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-sm btn-outline" onclick="toggleKenmerkEditMode('${editKey}','${scenarioId}',false)">Annuleren</button>
+          <button class="btn btn-sm btn-primary" onclick="saveAlgemeenSimpel('${scenarioId}')">Opslaan</button>
+        </div>
+      </div>`;
+    }
+
+    async function saveAlgemeenSimpel(scenarioId) {
+      const alertId = `algemeenAlert-${scenarioId}`;
+      const bsn = document.getElementById(`algFictiefBsn-${scenarioId}`)?.value || null;
+      const bestaand = indicatiebesluiten.find(x => x.scenario_id === scenarioId);
+      const nu = new Date().toISOString();
+      const r = bestaand
+        ? await sb.from('indicatiebesluiten').update({ fictief_bsn: bsn, updated_at: nu, updated_by: currentUser?.id || null }).eq('id', bestaand.id).select().single()
+        : await sb.from('indicatiebesluiten').insert({ ketentest_id: activeKetentest.id, scenario_id: scenarioId, fictief_bsn: bsn, created_by: currentUser?.id || null }).select().single();
+      if (r.error) { showAlert('Fout bij opslaan: ' + r.error.message, 'error', alertId); return; }
+      const idx = indicatiebesluiten.findIndex(x => x.scenario_id === scenarioId);
+      if (idx !== -1) indicatiebesluiten[idx] = r.data; else indicatiebesluiten.push(r.data);
+      kenmerkEditMode.delete(`algemeen-${scenarioId}`);
+      rerenderScenario(scenarioId);
     }
 
     function renderIndicatiebesluitBlokInner(scenarioId) {
