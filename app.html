@@ -599,7 +599,7 @@
         <div style="display:flex; flex-wrap:wrap; gap:6px 18px; font-size:12px;">${velden.map(([l, w]) => `<span>${esc(l)}: <strong>${esc(w)}</strong></span>`).join('')}</div>`);
     }
 
-    // Eenvoudig 'Algemeen'-blok: Clientnaam (= scenariocode, automatisch) en Fictief BSN. Het BSN wordt in dezelfde tabel
+    // Eenvoudig 'Algemeen'-blok: alleen Fictief BSN (PGB-standaard communiceert geen clientnamen). Het BSN wordt in dezelfde tabel
     // (indicatiebesluiten, kolom fictief_bsn) bewaard; andere kolommen blijven leeg.
     function renderAlgemeenBlokSimpel(scenarioId) {
       const scenario = scenarios.find(s => s.id === scenarioId);
@@ -612,7 +612,6 @@
         return `<div style="${kaderStijl} display:flex; align-items:center; justify-content:space-between; gap:12px;">
           <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px; font-size:12px;">
             <span style="${kopStijl}">Algemeen</span>
-            <span>Clientnaam: <strong>${esc(scenario?.code || '—')}</strong></span>
             <span>Fictief BSN: <strong>${esc(bestaand?.fictief_bsn || '—')}</strong></span>
           </div>
           ${betrokken ? `<button class="btn btn-ghost btn-sm btn-icon" onclick="toggleKenmerkEditMode('${editKey}','${scenarioId}',true)" title="Bewerken">${ICOON_POTLOOD}</button>` : ''}
@@ -630,7 +629,7 @@
         <p style="${kopStijl} margin-bottom:12px;">Algemeen</p>
         <div id="algemeenAlert-${scenarioId}" class="alert" style="display:none; margin-bottom:10px;"></div>
         <div style="display:flex; flex-wrap:wrap; gap:14px; margin-bottom:14px;">
-          <div style="width:190px;"><label style="${labelStijl}">Clientnaam</label><input type="text" value="${esc(scenario?.code || '')}" disabled style="${veldStijl} background:var(--surface); color:var(--text-muted);"></div>
+          
           <div style="width:190px;"><label style="${labelStijl}">Fictief BSN</label><select id="algFictiefBsn-${scenarioId}" style="${veldStijl}"><option value="">${opties.length ? '— kies —' : '— geen BSN\'s beschikbaar —'}</option>${opties.map(b => `<option value="${esc(b)}" ${b === bestaand?.fictief_bsn ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></div>
         </div>
         <div style="display:flex; gap:8px;">
