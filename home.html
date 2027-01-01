@@ -247,9 +247,12 @@
         const { data: sc } = await sb.from('scenarios').select('id,code,title').eq('ketentest_id', kid).order('code');
         const scenarios = sc || [];
         const sids = scenarios.map(s => s.id);
+        const resLader = maakResultatenLader('activity_id,result');
+        const pActs = sids.length ? fetchAllRows((f, t) => sb.from('activities').select('id,scenario_id,sort_order,description,organisation_id,acceptant_org_id').in('scenario_id', sids).order('sort_order').order('id').range(f, t)) : { data: [] };
+        resLader.start(pActs);
         const [acts, res, flowsR, nodes, edges, part, bev, orgsR] = await Promise.all([
-          sids.length ? fetchAllRows((f, t) => sb.from('activities').select('id,scenario_id,sort_order,description,organisation_id,acceptant_org_id').in('scenario_id', sids).order('sort_order').order('id').range(f, t)) : { data: [] },
-          fetchAllRows((f, t) => sb.from('activity_results').select('activity_id,result').order('id').range(f, t)),
+          pActs,
+          resLader.promise,
           sb.from('flows').select('*').eq('ketentest_id', kid),
           fetchAllRows((f, t) => sb.from('flow_nodes').select('scenario_id,flow_id,is_start').eq('ketentest_id', kid).order('id').range(f, t)),
           fetchAllRows((f, t) => sb.from('flow_edges').select('from_id,to_id').eq('ketentest_id', kid).order('id').range(f, t)),

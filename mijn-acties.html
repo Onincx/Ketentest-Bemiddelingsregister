@@ -210,9 +210,10 @@
       // meteen en loopt parallel met het ophalen van de scenario's.
       const kid = activeKetentest.id;
       const pScenarios = sb.from('scenarios').select('*').eq('ketentest_id', kid).order('code');
+      const resLader = maakResultatenLader('*');
       const pOnafhankelijk = Promise.all([
         sb.from('organisations').select('*'),
-        fetchAllRows((from, to) => sb.from('activity_results').select('*').order('id').range(from, to)),
+        resLader.promise,
         sb.from('flows').select('*').eq('ketentest_id', kid),
         fetchAllRows((from, to) => sb.from('flow_nodes').select('scenario_id,flow_id,is_start').eq('ketentest_id', kid).order('scenario_id').range(from, to)),
         fetchAllRows((from, to) => sb.from('flow_edges').select('*').eq('ketentest_id', kid).order('id').range(from, to)),
@@ -226,6 +227,7 @@
       const pActiviteiten = scenarioIds.length
         ? fetchAllRows((from, to) => sb.from('activities').select('*').in('scenario_id', scenarioIds).order('sort_order').order('id').range(from, to))
         : Promise.resolve({ data: [] });
+      resLader.start(pActiviteiten);
       const [{ data: activityData }, [{ data: orgData }, { data: resultData }, { data: flowData }, { data: flowNodeData }, { data: flowEdgeData }]] = await Promise.all([pActiviteiten, pOnafhankelijk]);
       orgs = orgData || [];
       activities = activityData || [];

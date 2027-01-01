@@ -262,9 +262,12 @@
       document.getElementById('plLeeg').style.display = 'none';
 
       const scenarioIds = scenarios.map(s => s.id);
+      const resLader = maakResultatenLader('activity_id,result');
+      const pAct = fetchAllRows((from, to) => sb.from('activities').select('id,scenario_id,organisation_id,acceptant_org_id,sort_order').in('scenario_id', scenarioIds).order('sort_order').order('id').range(from, to));
+      resLader.start(pAct);
       const [actRes, resRes, nodeRes] = await Promise.all([
-        fetchAllRows((from, to) => sb.from('activities').select('id,scenario_id,organisation_id,acceptant_org_id,sort_order').in('scenario_id', scenarioIds).order('sort_order').order('id').range(from, to)),
-        fetchAllRows((from, to) => sb.from('activity_results').select('activity_id,result').order('id').range(from, to)),
+        pAct,
+        resLader.promise,
         fetchAllRows((from, to) => sb.from('flow_nodes').select('scenario_id,flow_id').eq('ketentest_id', kid).order('scenario_id').range(from, to)),
       ]);
       activities = actRes.data || actRes || [];

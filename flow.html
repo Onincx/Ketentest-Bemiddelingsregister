@@ -517,8 +517,9 @@
       const kid = activeKetentest.id;
       const pScenarios = sb.from('scenarios').select('*').eq('ketentest_id', kid).order('code');
       const pNotif = loadNotificationDefs();
+      const resLader = maakResultatenLader('*');
       const pOnafhankelijk = Promise.all([
-        fetchAllRows((from, to) => sb.from('activity_results').select('*').order('id').range(from, to)),
+        resLader.promise,
         sb.from('flows').select('*').eq('ketentest_id', kid).order('nummer'),
         sb.from('organisations').select('id,name,code'),
         fetchAllRows((from, to) => sb.from('flow_nodes').select('scenario_id,flow_id').eq('ketentest_id', kid).order('scenario_id').range(from, to)),
@@ -530,6 +531,7 @@
       const scenarioIds = scenarios.map(s => s.id);
 
       const pActiviteiten = scenarioIds.length ? fetchAllRows((from, to) => sb.from('activities').select('*').in('scenario_id', scenarioIds).order('id').range(from, to)) : Promise.resolve({ data: [] });
+      resLader.start(pActiviteiten);
       const [a, [r, fl, o, used]] = await Promise.all([pActiviteiten, pOnafhankelijk]);
       await pNotif;
       activities = a.data || [];
