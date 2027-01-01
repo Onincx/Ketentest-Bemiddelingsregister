@@ -537,6 +537,23 @@ async function fetchInChunks(ids, bouwQuery, chunkSize = 200) {
   return { data: delen.flatMap(d => d.data || []), error: delen.find(d => d.error)?.error || null };
 }
 
+// Resultaten (OK/NOK) alleen ophalen voor de activiteiten van de actieve ketentest, in plaats van
+// de resultaten van ALLE ketentesten (alle ketentesten delen één database). Gebruik:
+//   const resLader = maakResultatenLader('*');     // vóór de parallelle ophaalronde
+//   ... resLader.promise ...                       // in Promise.all; levert { data, error }
+//   resLader.start(pActiviteiten);                 // zodra de activiteiten-promise bestaat
+function maakResultatenLader(kolommen = '*') {
+  let klaar;
+  const wachtOp = new Promise(r => { klaar = r; });
+  return {
+    promise: wachtOp.then(ids => fetchInChunks(ids, stuk => sb.from('activity_results').select(kolommen).in('activity_id', stuk).order('id'))),
+    start(pActiviteiten) {
+      Promise.resolve(pActiviteiten).then(a => klaar(((a && a.data) || []).map(x => x.id)), () => klaar([]));
+      return pActiviteiten;
+    },
+  };
+}
+
 // Genereert een sterk, maar nog wel voorleesbaar tijdelijk wachtwoord:
 // twee verschillende woorden uit een ruime lijst + een 5-cijferig
 // getal + 1 van 10 symbolen (~2,3 miljard combinaties). Gebruikt
